@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Market Simulator</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="color-scheme" content="light dark" />
+    <script>
+      // Apply the saved theme before first paint (no light flash on dark).
+      try {
+        var p = JSON.parse(localStorage.getItem('marketSimTheme_v1') || '{}');
+        var dark = p.theme === 'dark' || (p.theme !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+        if (p.v2 && typeof p.dark === 'boolean') dark = p.dark;   // the resolved mode saved by src/store/theme.ts (themes have both modes)
+        var c = document.documentElement.classList;
+        if (dark) c.add('dark');
+        if (p.compact) c.add('density-compact');
+        if (p.reduceMotion) c.add('reduce-motion');
+        // Warm the shipped scene picture while the app code downloads (the Dashboard's 3D scene shows it until the real scene is ready).
+        var l = document.createElement('link'); l.rel = 'preload'; l.as = 'image'; l.href = '/static/worlds/poster-systems-' + (dark ? 'd' : 'l') + '.jpg'; document.head.appendChild(l);
+      } catch (e) {}
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

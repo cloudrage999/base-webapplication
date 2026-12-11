@@ -1,0 +1,20 @@
+# Alertmanager -- OPTIONAL (docker compose --profile alerting up -d alertmanager).
+# Prometheus already evaluates monitoring/prometheus/alerts.yml; without this service alerts are only visible
+# in Prometheus/Grafana. Pick ONE receiver below, uncomment it and point `receiver:` at it.
+# Air-gapped hosts: use an internal webhook/SMTP relay; nothing here needs the internet.
+route:
+  receiver: default
+  group_by: [alertname, slot]
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 4h
+receivers:
+  - name: default            # no-op until you configure a real receiver
+  # - name: ops-webhook
+  #   webhook_configs: [{ url: "http://internal-host:9000/alert" }]
+  # - name: ops-mail
+  #   email_configs: [{ to: ops@example.local, from: marketsim@example.local, smarthost: "smtp.example.local:25", require_tls: false }]
+inhibit_rules:
+  - source_matchers: [severity="critical"]
+    target_matchers: [severity="warning"]
+    equal: [alertname, slot]

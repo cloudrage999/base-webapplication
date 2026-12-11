@@ -1,0 +1,6 @@
+testdata
+scripts
+*_test.go
+internal/hubsim
+cmd/fakehub
+cmd/hubsim

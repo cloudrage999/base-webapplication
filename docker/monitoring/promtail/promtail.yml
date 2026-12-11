@@ -1,0 +1,44 @@
+# Ships the marketsim containers' logs to Loki. Container names come from the read-only Docker API proxy (dockerproxy):
+# the raw Docker socket is never mounted here.
+server:
+  http_listen_port: 9080
+  grpc_listen_port: 0
+  log_level: warn
+positions:
+  filename: /var/lib/promtail/positions.yaml
+clients:
+  - url: http://loki:3100/loki/api/v1/push
+    batchwait: 1s
+    batchsize: 1048576
+scrape_configs:
+  - job_name: marketsim
+    docker_sd_configs:
+      - host: tcp://dockerproxy:2375
+        refresh_interval: 15s
+        filters:
+          - name: label
+            values: ["com.docker.compose.project=marketsim"]
+    relabel_configs:
+      - source_labels: ['__meta_docker_container_name']
+        regex: '/(.*)'
+        target_label: container
+      - source_labels: ['__meta_docker_container_label_com_docker_compose_service']
+        target_label: service
+      - source_labels: ['__meta_docker_container_log_stream']
+        target_label: stream
+      - target_label: project
+        replacement: marketsim
+    pipeline_stages:
+      # Python tracebacks and Go panics stay one entry, not one entry per line
+      - multiline:
+          firstline: '^(\d{4}-\d{2}-\d{2}|\[?\d{2}:\d{2}:\d{2}|INFO|WARNING|ERROR|DEBUG|CRITICAL|\{|[0-9.]+ - - )'
+          max_wait_time: 2s
+          max_lines: 400
+      # a level label (low cardinality) so Grafana can filter errors without parsing every line
+      - regex:
+          expression: '(?P<level>\b(?:DEBUG|INFO|WARNING|WARN|ERROR|CRITICAL|FATAL|PANIC)\b)'
+      - template:
+          source: level
+          template: '{{ if .Value }}{{ ToLower .Value }}{{ else }}info{{ end }}'
+      - labels:
+          level:

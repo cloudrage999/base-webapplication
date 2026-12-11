@@ -1,0 +1,43 @@
+# backend/requirements.txt -- re-pinned 2026-10 after `pip-audit` reported 44 known
+# vulnerabilities in the previous pins (fastapi/starlette, python-multipart, cryptography,
+# python-jose, python-dotenv, kafka-python ...). `pip-audit -r requirements.txt` is clean as
+# of this change and runs in CI. The full backend test suite (58 tests, incl. the Redis
+# integration tests) passes on exactly these versions, and the app boots and serves
+# login/health/metrics against real Redis + Postgres.
+#
+# Removed: python-jose (no JWT is used anywhere: tokens are opaque Redis keys; it carried
+# two CVEs), aioredis (unused; redis.asyncio is used).
+# bcrypt stays on 4.0.1 on purpose: passlib 1.7.4 is not compatible with bcrypt >= 4.1/5.
+
+# --- web ---
+fastapi==0.142.4
+uvicorn[standard]==0.54.0
+python-multipart==0.0.32
+httpx==0.28.1
+orjson==3.13.0
+
+# --- data ---
+sqlalchemy==2.1.4
+greenlet==3.5.6          # required by SQLAlchemy asyncio since 2.1 (not installed implicitly any more)
+asyncpg==0.32.0
+redis==8.1.0
+hiredis==3.5.0   # redis 8.x uses hiredis (C reply parser) only from 3.2; 3.0.0 was silently ignored
+oracledb==2.4.1
+numpy==1.26.4
+
+# --- security ---
+bcrypt==4.0.1
+passlib==1.7.4
+cryptography==50.0.2
+# Infrastructure Center: agentless SSH collection (imported only when an SSH server is added)
+asyncssh==2.24.0
+python-dotenv==1.2.4
+pydantic==2.13.5
+pydantic-settings==2.15.0
+
+# --- messaging ---
+confluent-kafka==2.6.1       # archiver child process (librdkafka)
+kafka-python==2.3.2          # admin/consumer calls + in-process fallback producer
+
+# --- observability ---
+prometheus-client==0.21.1

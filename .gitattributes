@@ -1,0 +1,27 @@
+# Line endings: everything that runs inside Linux containers or on the Ubuntu servers stays LF, even when cloned on Windows
+* text=auto eol=lf
+*.ps1 text eol=crlf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Binary assets: never diffed or normalised
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.gif binary
+*.ico binary
+*.hdr binary
+*.glb binary
+*.woff binary
+*.woff2 binary
+*.pdf binary
+*.docx binary
+*.zip binary
+*.gz binary
+*.whl binary
+*.deb binary
+
+# Lockfiles: resolve conflicts by regenerating, not by merging lines
+frontend-src/package-lock.json -diff merge=binary linguist-generated=true
+backend/requirements.lock linguist-generated=true

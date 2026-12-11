@@ -1,0 +1,8 @@
+# backend/requirements-dev.txt -- what developers and CI need ON TOP of the runtime (never installed in the image).
+#   pip install -r backend/requirements.txt -r backend/requirements-dev.txt
+-r requirements.txt
+pytest>=8,<10
+pytest-asyncio>=0.23
+fakeredis>=2.20
+pyyaml>=6
+ruff>=0.6

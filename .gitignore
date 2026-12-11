@@ -1,0 +1,74 @@
+# secrets and server state -- never commit
+.env
+.env.*
+!.env.example
+docker/certs/
+docker/kafka.htpasswd
+*.key
+*.pem
+backups/
+releases/
+# build output / caches
+node_modules/
+frontend-src/dist/
+**/__pycache__/
+*.pyc
+*.tsbuildinfo
+.pytest_cache/
+.ruff_cache/
+# stray artefacts that were found committed
+frontend-src/src/features/admin/mnt/
+*.7z
+docker/secrets/
+backups/
+
+# wheelhouse (docker/fetch-wheels.py) and per-site CA certificates
+backend/wheels/*.whl
+backend/wheels/*.part
+backend/debs/*.deb
+backend/debs/*.part
+
+# generated artefacts (never commit): release packages, transfer folders, benchmark output, local trees
+build/
+offline-bundle_*
+marketsim-transfer_*
+marketsim-release_*
+performance/
+tree.txt
+*.rdb
+
+# compiled Go service binaries (the Docker images build them; never commit a host binary)
+tools/hubd/hubd
+tools/respd/respd
+tools/genworker/genworker
+tools/dockerhealth/dockerhealth
+tools/mockhub/mockhub
+tools/*/bin/
+# TypeScript build-mode output and the JS copy tsc used to emit next to vite.config.ts (Vite would load the stale .js first)
+frontend-src/.tsbuild-node/
+frontend-src/vite.config.js
+frontend-src/vite.config.d.ts
+# host-side helper state
+docker/.net-doctor.state
+docker/ca/*.crt
+!docker/ca/README.md
+# Python environments and tool caches
+.venv/
+venv/
+.mypy_cache/
+.coverage
+htmlcov/
+# editors and operating systems
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.swp
+.DS_Store
+Thumbs.db
+desktop.ini
+# logs
+*.log
+npm-debug.log*
+
+# Updates delivered by Claude, loaded by sync-repo.cmd (the bundle is deleted once loaded)
+.sync/

@@ -1,0 +1,13 @@
+# Lint = real bugs only (undefined names, syntax errors, shadowed/unused loop vars that hide mistakes).
+# Style rules are deliberately OFF: this is a 4k-line main.py with its own conventions.
+target-version = "py311"
+line-length = 160
+extend-exclude = ["frontend-src", "old", "performance", "releases", "backups"]
+
+[lint]
+select = ["F", "E9", "B006", "B008", "B018", "S102", "S307"]
+# Existing code carries unused imports / variables; fixing them is cosmetic. Re-enable gradually.
+ignore = ["F401", "F841", "F541", "B008"]
+
+[lint.per-file-ignores]
+"backend/tests/*" = ["S102", "S307"]   # test_ws_multi_connection execs the class source on purpose

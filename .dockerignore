@@ -1,0 +1,29 @@
+# .dockerignore -- repo ROOT (the build context is the repo root, see
+# docker/docker-compose.yml: context: .. / dockerfile: backend/Dockerfile).
+#
+# Allow-list: send the daemon ONLY what backend/Dockerfile actually COPYs.
+# Without this, every build uploaded the whole repo -- including
+# frontend-src/node_modules (hundreds of MB), .git and old offline bundles --
+# as build context.
+#
+# If you already have a .dockerignore, merge this in rather than replacing it.
+*
+!backend/requirements.txt
+!backend/requirements.lock
+!backend/wheels
+!backend/debs
+!backend/app
+!backend/scripts
+!frontend-src/dist
+**/__pycache__
+**/*.pyc
+
+# 2026-10: belt and braces on top of the allow-list above -- a stray secret file inside an allowed
+# directory must never be baked into the image (CIS Docker Benchmark 4.10).
+**/.env
+**/.env.*
+**/*.key
+**/*.pem
+backend/app/**/*.sqlite*
+docker/secrets
+docker/.env

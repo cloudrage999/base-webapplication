@@ -1,0 +1,191 @@
+#!/usr/bin/env python3
+"""Fake `docker` for exercising export-for-offline.sh / import-on-offline.sh / manage.sh without a daemon.
+
+* `docker compose ... config` is delegated to the REAL docker CLI ($FAKE_REAL_DOCKER): the tests therefore read
+  the project's real docker-compose.yml (services, images, bind mounts, secrets, required variables).
+* Everything that needs a daemon (images, containers, volumes, exec, run, ...) is simulated in $FAKE_STATE (json);
+  every call is appended to $FAKE_STATE.log so tests can assert ordering.
+Knobs: FAKE_UNHEALTHY=<version> (backends of that version never become healthy), FAKE_MIGRATE_FAIL=1, FAKE_NO_ASYNCPG=1 (image without Python packages),
+       FAKE_RUN_FAIL=1 (plain `docker run`), FAKE_PG_DOWN=1 (no running postgres container for `compose ps`),
+       FAKE_GUACD_STATE=<state> (guacd stays in that state, e.g. restarting), FAKE_SLOW=<service>:<n> (that service reports 'starting'
+       for its first n health reads, then healthy)."""
+import hashlib, json, os, subprocess, sys
+
+ST = os.environ["FAKE_STATE"]
+REAL = os.environ["FAKE_REAL_DOCKER"]
+args = sys.argv[1:]
+open(ST + ".log", "a").write(" ".join(args) + (f"   [APP_VERSION={os.environ['APP_VERSION']}]" if "APP_VERSION" in os.environ else "") + "\n")
+try:
+    S = json.load(open(ST))
+except Exception:
+    S = {}
+for k, v in (("images", {}), ("volumes", []), ("containers", {}), ("users", 0), ("admins", 0)):
+    S.setdefault(k, v)
+
+
+def save():
+    json.dump(S, open(ST, "w"))
+
+
+def iid(tag):
+    return "sha256:" + hashlib.sha256(tag.encode()).hexdigest()
+
+
+def out(s=""):
+    sys.stdout.write(s + "\n")
+
+
+def add_image(tag):
+    S["images"].pop(tag, None)          # re-insert = newest
+    S["images"][tag] = iid(tag)
+
+
+def compose_config(cwd, compose_file):
+    r = subprocess.run([REAL, "compose", "-f", compose_file, "--project-directory", cwd, "config", "--format", "json"],
+                       capture_output=True, text=True)
+    if r.returncode != 0:
+        sys.stderr.write(r.stderr); sys.exit(r.returncode)
+    return json.loads(r.stdout)
+
+
+def fmt_container(c, f):
+    if "project.working_dir" in f: return c["labels"].get("com.docker.compose.project.working_dir", "<no value>")
+    if "compose.service" in f: return c["labels"]["com.docker.compose.service"]
+    if "State.ExitCode" in f: return str(c.get("exit", 0))
+    if "State.Health" in f:
+        slow = os.environ.get("FAKE_SLOW", "")
+        if slow and c["labels"]["com.docker.compose.service"] == slow.split(":")[0] and c["health"] == "healthy":
+            n = S.setdefault("slow_reads", {}); k = c["labels"]["com.docker.compose.service"]; n[k] = n.get(k, 0) + 1; save()
+            if n[k] <= int(slow.split(":")[1]): return "starting"
+        return c["health"]
+    if f.strip() == "{{.Image}}": return c["image_id"]
+    if f.strip() == "{{.Config.Image}}": return c["image_tag"]
+    if f.strip() == "{{.Name}}": return "/" + c["name"]
+    return ""
+
+
+def find(name):
+    for cid, c in S["containers"].items():
+        if name in (cid, c["name"]): return c
+
+
+if args[:1] == ["info"]:
+    sys.exit(0)
+if args[:2] == ["volume", "inspect"]:
+    sys.exit(0 if args[2] in S["volumes"] else 1)
+if args[:2] == ["volume", "ls"]:
+    [out(v) for v in S["volumes"]]; sys.exit(0)
+if args[:1] == ["tag"]:
+    src, dst = args[1], args[2]
+    sid = src if src.startswith("sha256:") else S["images"].get(src)
+    if not sid: sys.exit(1)
+    S["images"][dst] = sid; save(); sys.exit(0)
+if args[:1] == ["load"]:
+    for l in open(args[args.index("-i") + 1]).read().split("\n"):
+        if l.strip(): add_image(l.strip())
+    save(); sys.exit(0)
+if args[:1] == ["save"]:
+    ok = args[1] in S["images"]
+    if ok: open(args[args.index("-o") + 1], "w").write(args[1] + "\n")
+    sys.exit(0 if ok else 1)
+if args[:1] == ["pull"]:
+    add_image(args[1]); save(); sys.exit(0)
+if args[:2] == ["image", "inspect"]:
+    sys.exit(0 if args[2] in S["images"] else 1)
+if args[:2] == ["image", "ls"]:
+    if len(args) >= 3 and args[2] == "--format":            # repositories
+        for r in sorted({t.rsplit(":", 1)[0] for t in S["images"]}): out(r)
+    else:                                                    # tags of one repo, newest first
+        repo = args[2]
+        for t in reversed([t for t in S["images"] if t.rsplit(":", 1)[0] == repo]): out(t.rsplit(":", 1)[1])
+    sys.exit(0)
+if args[:2] == ["image", "prune"]:
+    sys.exit(0)
+if args[:1] == ["rmi"]:
+    t = args[1]
+    if S["images"].get(t) in {c["image_id"] for c in S["containers"].values()}: sys.exit(1)
+    S["images"].pop(t, None); save(); sys.exit(0)
+if args[:1] == ["inspect"]:
+    f = args[args.index("--format") + 1] if "--format" in args else ""
+    rc = 0
+    for n in [a for a in args[1:] if a not in ("--format", f)]:
+        c = find(n)
+        if not c: rc = 1; continue
+        out(fmt_container(c, f))
+    sys.exit(rc)
+if args[:1] == ["run"]:
+    sys.exit(1 if os.environ.get("FAKE_RUN_FAIL") else 0)
+
+if args[:1] == ["compose"]:
+    a = args[1:]
+    compose_file = os.path.abspath("docker-compose.yml"); cwd = os.getcwd()
+    while a and a[0] in ("-f", "--project-directory"):
+        if a[0] == "-f": compose_file = os.path.abspath(a[1]); cwd = os.path.dirname(compose_file)
+        else: cwd = os.path.abspath(a[1])
+        a = a[2:]
+    if a[:1] == ["version"]:
+        out("Docker Compose version v2.fake"); sys.exit(0)
+    if a[:1] == ["config"]:                                   # the REAL compose CLI answers
+        os.execv(REAL, [REAL, "compose", "-f", compose_file, "--project-directory", cwd] + a)
+    cfg = compose_config(cwd, compose_file)
+    svcs = cfg["services"]
+    sub = a[0]
+    if sub == "build":
+        for s in svcs.values():
+            if "build" in s and s.get("image"): add_image(s["image"])
+        save(); sys.exit(0)
+    if sub == "ps":
+        for cid, c in S["containers"].items():
+            if c["labels"].get("com.docker.compose.project.working_dir") != cwd: continue
+            if "--status" in a and "running" in a and os.environ.get("FAKE_PG_DOWN"): continue
+            if a[-1] in svcs and c["labels"]["com.docker.compose.service"] != a[-1]: continue
+            out(cid)
+        sys.exit(0)
+    if sub == "up":
+        force = "--force-recreate" in a
+        want = [x for x in a[1:] if x in svcs] or list(svcs)
+        for s in want:
+            tag = svcs[s]["image"]
+            if tag not in S["images"]:
+                sys.stderr.write(f"fake: image {tag} not present\n"); sys.exit(1)
+            cid = "c_" + s; old = S["containers"].get(cid)
+            if old and old["image_tag"] == tag and not force: continue
+            health = "healthy"
+            if s == "spool-init": health = os.environ.get("FAKE_ONESHOT_STATE", "exited")      # one-shot job: finishes, state 'exited'
+            if s == "guacd" and os.environ.get("FAKE_GUACD_STATE"): health = os.environ["FAKE_GUACD_STATE"]
+            if os.environ.get("FAKE_UNHEALTHY") and tag.endswith(":" + os.environ["FAKE_UNHEALTHY"]) and s.startswith("backend"): health = "unhealthy"
+            S["containers"][cid] = {"name": svcs[s].get("container_name", "marketsim-" + s.replace("_", "-") + "-1"), "image_tag": tag,
+                                    "image_id": S["images"][tag], "health": health,
+                                    "exit": int(os.environ.get("FAKE_ONESHOT_EXIT", "0")) if s == "spool-init" else 0,
+                                    "labels": {"com.docker.compose.project.working_dir": cwd, "com.docker.compose.service": s}}
+            if s == "postgres" and "marketsim_postgres-data" not in S["volumes"]: S["volumes"].append("marketsim_postgres-data")
+            open(ST + ".log", "a").write(f"   (container {s} created from {tag})\n")
+        save(); sys.exit(0)
+    if sub == "run":
+        if os.environ.get("FAKE_NO_ASYNCPG") and "import asyncpg" in " ".join(a):
+            sys.stderr.write("ModuleNotFoundError: No module named 'asyncpg'\n"); sys.exit(1)
+        if os.environ.get("FAKE_RUN_ERR") and "import asyncpg" in " ".join(a):
+            sys.stderr.write("docker: Error response from daemon: write /var/lib/docker/x: no space left on device\n"); sys.exit(1)
+        if os.environ.get("FAKE_MIGRATE_FAIL") and "migrate.py" in " ".join(a):
+            sys.stderr.write("ERROR: migration 0001 failed\n"); sys.exit(1)
+        svc = [x for x in a[1:] if x in svcs]
+        if not svc or svcs[svc[0]]["image"] not in S["images"]: sys.exit(1)
+        out("migrations up to date"); sys.exit(0)
+    if sub == "exec":
+        sql = a[a.index("-tAc") + 1] if "-tAc" in a else (a[a.index("-c") + 1] if "-c" in a else "")
+        if "pg_dump" in a: sys.stdout.write("PGDMP-FAKE-DUMP"); sys.exit(0)
+        if "pg_restore" in a:
+            sys.stdin.read()
+            if "-l" not in a: S["users"] = 5; S["admins"] = 1; save()
+            sys.exit(0)
+        if "reset_admin_password.py" in " ".join(a):
+            S["admins"] = 1; S["users"] += 1; save(); out("reset"); sys.exit(0)
+        if "psql" in a:
+            if "role='admin'" in sql: out(str(S["admins"]))
+            elif "FROM users" in sql: out(str(S["users"]))
+            else: out("1")
+            sys.exit(0)
+        sys.exit(0)
+    if sub in ("logs", "stop", "restart", "down"):
+        sys.exit(0)
+sys.stderr.write("fake docker: unhandled: " + " ".join(args) + "\n"); sys.exit(99)

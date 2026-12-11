@@ -1,0 +1,22 @@
+export interface TrailChoice { id: string; label: string; hint: string; group: string }
+export const TRAILS: TrailChoice[] = [
+  { id: 'off', label: 'None', hint: 'No pointer effect', group: 'Calm' },
+  { id: 'line', label: 'Fading line', hint: 'A thin line that follows the pointer and fades behind it', group: 'Calm' },
+  { id: 'ribbon', label: 'Gradient ribbon', hint: 'A tapered ribbon in the theme\'s two highlight colours', group: 'Calm' },
+  { id: 'glow', label: 'Glow wake', hint: 'A soft luminous wake, like light painting', group: 'Calm' },
+  { id: 'smoke', label: 'Smoke', hint: 'Soft smoke that drifts up and dissolves behind the pointer', group: 'Calm' },
+  { id: 'ripples', label: 'Ripples', hint: 'Rings spread out from the pointer like drops on water', group: 'Calm' },
+  { id: 'comet', label: 'Comet', hint: 'A bright head with a tapering tail', group: 'Cool' },
+  { id: 'neon', label: 'Neon tube', hint: 'A glowing tube with a white-hot core', group: 'Cool' },
+  { id: 'lightning', label: 'Lightning', hint: 'Crackling electric arcs that jitter behind the pointer', group: 'Cool' },
+  { id: 'fire', label: 'Fire', hint: 'Flames that rise and burn out', group: 'Cool' },
+  { id: 'sparks', label: 'Sparks', hint: 'Small bright particles that fall away from the pointer', group: 'Cool' },
+  { id: 'matrix', label: 'Matrix rain', hint: 'Green glyphs that fall from where the pointer passed', group: 'Cool' },
+  { id: 'rainbow', label: 'Rainbow', hint: 'A ribbon that cycles through every colour', group: 'Fun' },
+  { id: 'confetti', label: 'Confetti', hint: 'Coloured paper pieces that pop out and tumble down', group: 'Fun' },
+  { id: 'bubbles', label: 'Bubbles', hint: 'Soap bubbles that float up and wobble', group: 'Fun' },
+  { id: 'stars', label: 'Twinkling stars', hint: 'Little gold and blue stars that spin and twinkle', group: 'Fun' },
+  { id: 'hearts', label: 'Hearts', hint: 'Hearts that float upward', group: 'Fun' },
+  { id: 'snow', label: 'Snowfall', hint: 'Flakes that drift down behind the pointer', group: 'Fun' },
+  { id: 'pixels', label: 'Pixel dust', hint: 'Chunky 8-bit squares in the theme colours', group: 'Fun' },
+]

@@ -1,0 +1,15 @@
+# docker-compose.debug.yml -- OPT-IN, LOOPBACK-ONLY access to the data stores for debugging.
+#   docker compose -f docker-compose.yml -f docker-compose.debug.yml up -d
+# Everything binds to 127.0.0.1 on the server itself (use an SSH tunnel from your PC);
+# nothing here is reachable from the LAN. Do not leave it enabled.
+services:
+  postgres:
+    ports: ["127.0.0.1:5432:5432"]
+  redis:
+    ports: ["127.0.0.1:6379:6379"]
+  redpanda:
+    ports:
+      - "127.0.0.1:9090:9090"
+      - "127.0.0.1:8081:8081"
+      - "127.0.0.1:8082:8082"
+      - "127.0.0.1:9645:9644"

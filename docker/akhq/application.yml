@@ -1,0 +1,64 @@
+# AKHQ configuration (image tchiotludo/akhq:0.25.0).
+# Keys follow the AKHQ docs: connections / security.header-auth / security.rest.
+# Read-only: no connection-level write roles are ever granted by the claims endpoint.
+micronaut:
+  server:
+    context-path: /akhq
+    port: 8080
+  # WORKAROUND for an AKHQ 0.25.0 bug: HeaderAuthenticationFetcher makes a BLOCKING call to the
+  # claims endpoint on a Netty event-loop thread. Micronaut's deadlock guard then rejects it at
+  # random ("Failed to perform blocking request on the event loop") -> HTTP 500 on UI assets and a
+  # blank page. Giving the HTTP client its own event-loop group means the call can never land on the
+  # caller's loop. Fixed upstream in AKHQ 0.28.0 (#3033); remove this block after upgrading.
+  http:
+    client:
+      event-loop-group: akhq-claims
+  netty:
+    event-loops:
+      akhq-claims:
+        num-threads: 2
+  security:
+    enabled: true
+    # AKHQ signs its own session cookie; irrelevant here (header-auth re-authenticates every
+    # request) but the key must exist. Per-process random is fine.
+    token:
+      jwt:
+        signatures:
+          secret:
+            generator:
+              secret: ${AKHQ_CLAIMS_TOKEN}
+  caches:
+    rest-api-claim-provider:
+      expire-after-write: 60s       # user rights are re-checked every minute
+
+akhq:
+  connections:
+    redpanda:
+      properties:
+        bootstrap.servers: "redpanda:29092"
+  security:
+    default-group: no-roles
+    # AKHQ 0.25.0 ships roles reader / topic-admin / ... (no "topic-reader", and "admin" is a GROUP, not a role).
+    # Claims referring to an unknown role leave the user "logged in but with no role". One extra role is
+    # defined here: read topics + messages only. The backend grants it with a per-user topic pattern.
+    roles:
+      ms-topic-reader:
+        - resources: [ "TOPIC", "TOPIC_DATA" ]
+          actions: [ "READ", "READ_CONFIG" ]
+    header-auth:
+      user-header: x-akhq-user
+      groups-header: x-akhq-group
+      groups-header-separator: ","
+      ip-patterns:
+        - "10\\.250\\.77\\.2"           # nginx on the akhq-edge network, nothing else
+    rest:
+      enabled: true
+      url: http://10.250.77.2:8081/internal/akhq-claims
+      # NOTE: AKHQ 0.25.0 does not send this header (nginx's :8081 listener adds the
+      # Bearer token instead, see nginx-akhq-claims-auth.sh). Harmless; kept for newer AKHQ.
+      headers:
+        - name: Authorization
+          value: "Bearer ${AKHQ_CLAIMS_TOKEN}"
+  ui-options:
+    topic:
+      default-view: ALL

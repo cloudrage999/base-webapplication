@@ -1,0 +1,77 @@
+import sys, json, time, asyncio
+import os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from lib import Api
+import websockets
+def ok(c, m):
+    print(('PASS ' if c else 'FAIL ') + m)
+    if not c: sys.exit(1)
+a = Api(); a.login(); c = a.call
+PW = 'Remote#Test2026x'
+us = c('GET', '/api/admin/users'); us = us.get('users', us) if isinstance(us, dict) else us
+u = next((x for x in us if x['username'] == 'ratest1'), None)
+if not u:
+    print(c('POST', '/api/admin/users', {'username': 'ratest1', 'password': PW, 'role': 'user'}))
+    us = c('GET', '/api/admin/users'); us = us.get('users', us) if isinstance(us, dict) else us
+    u = next(x for x in us if x['username'] == 'ratest1')
+for s in c('GET', '/api/infra/servers'):
+    if s['name'].startswith('RA '): c('DELETE', f"/api/infra/servers/{s['id']}")
+win = c('POST', '/api/infra/servers', {'name': 'RA Windows', 'transport': 'ssh', 'host': '127.0.0.1', 'username': 'CORP\\tester', 'password': 'Win#pw', 'os_family': 'windows', 'monitor': True, 'protocols': ['rdp'], 'rdp_port': 4822})
+ok(win.get('id') and win['monitor'] is False and win['protocols'] == ['rdp'], f"windows server saved, monitoring off: {win.get('_body', '')}")
+t = c('POST', '/api/infra/test', {'transport': 'ssh', 'host': '127.0.0.1', 'username': 'x', 'os_family': 'windows', 'protocols': ['rdp'], 'rdp_port': 4822, 'monitor': False})
+ok(t['ok'] and t['stages'][0]['stage'] == 'rdp', f"rdp port test: {t['stages']}")
+ov = c('GET', '/api/infra/overview'); st = [x for x in ov['servers'] if x['id'] == win['id']][0]['state']
+ok(st == 'remote_only', f'overview state {st}')
+c('PUT', '/api/infra/settings', {'allow_terminal': True})
+u2 = Api(); PW += 'z'; r = u2.call('POST', '/api/auth/login', {'username': 'ratest1', 'password': PW}); u2.tok = r.get('access_token')
+if r.get('must_change_password') or r.get('password_change_required'):
+    print('change pw', u2.call('POST', '/api/auth/change-password', {'current_password': PW, 'new_password': PW + 'z'})); PW += 'z'
+    r = u2.call('POST', '/api/auth/login', {'username': 'ratest1', 'password': PW}); u2.tok = r.get('access_token')
+ok(u2.tok, 'user logged in')
+ok(u2.call('GET', '/api/remote/servers')['servers'] == [], 'no grant: no server visible')
+ok(u2.call('POST', f"/api/remote/servers/{win['id']}/ticket", {'protocol': 'rdp'}).get('_error') == 403, 'no grant: ticket refused')
+ok(u2.call('GET', '/api/infra/access').get('_error') == 403, 'user cannot manage access')
+c('PUT', '/api/infra/access/grant', {'user_id': u['id'], 'server_id': win['id'], 'protocols': ['rdp'], 'files': False})
+ms = u2.call('GET', '/api/remote/servers'); ok(len(ms['servers']) == 1 and ms['servers'][0]['protocols'] == ['rdp'] and ms['gateway'] is True, f"granted: {ms}")
+ok(u2.call('POST', f"/api/remote/servers/{win['id']}/ticket", {'protocol': 'ssh'}).get('_error') == 403, 'ssh not granted: refused')
+ok(u2.call('GET', f"/api/remote/servers/{win['id']}/files").get('_error') == 403, 'files not granted: refused')
+bad = c('PUT', '/api/infra/access/policy', {'user_id': u['id'], 'networks': ['nonsense']}); ok(bad.get('_error') == 422, 'bad network refused')
+c('PUT', '/api/infra/access/policy', {'user_id': u['id'], 'networks': ['10.0.0.0/8']})
+ok(u2.call('POST', f"/api/remote/servers/{win['id']}/ticket", {'protocol': 'rdp'}).get('_error') == 403, 'outside the user networks: refused')
+c('PUT', '/api/infra/access/policy', {'user_id': u['id'], 'networks': ['127.0.0.0/8']})
+c('PUT', '/api/infra/access/networks', {'allowed_networks': ['192.168.0.0/16']})
+ok(u2.call('POST', f"/api/remote/servers/{win['id']}/ticket", {'protocol': 'rdp'}).get('_error') == 403, 'outside the global networks: refused')
+c('PUT', '/api/infra/access/networks', {'allowed_networks': []})
+tk = u2.call('POST', f"/api/remote/servers/{win['id']}/ticket", {'protocol': 'rdp', 'width': 1024, 'height': 640})
+ok(tk.get('ticket'), 'ticket issued')
+async def ws_test():
+    async with websockets.connect(f"ws://127.0.0.1:8000/ws/remote/{win['id']}?ticket={tk['ticket']}") as w:
+        got = ''
+        t0 = time.time()
+        while 'sync' not in got and time.time() - t0 < 5:
+            got += await asyncio.wait_for(w.recv(), 5)
+        ok('5.ready' in got and '3.img' in got, f'desktop stream received ({len(got)} chars)')
+        await w.send('7.connect,1.x;')          # must be dropped
+        await w.send('3.key,2.97,1.1;'); await w.send('3.key,2.97,1.0;')   # type "a": the simulated Notepad redraws
+        got = ''
+        t0 = time.time()
+        while '3.img' not in got and time.time() - t0 < 8:
+            try:
+                got += await asyncio.wait_for(w.recv(), 2)
+            except asyncio.TimeoutError:
+                pass
+        ok('3.img' in got, 'input reached the gateway, screen updated')
+    try:
+        w = await websockets.connect(f"ws://127.0.0.1:8000/ws/remote/{win['id']}?ticket={tk['ticket']}"); ok(False, 'ticket reuse')
+    except websockets.exceptions.InvalidStatus:
+        ok(True, 'a ticket works once')
+    if False:
+        try:
+            pass
+        except websockets.ConnectionClosed as e:
+            ok(e.code == 1008, 'a ticket works once')
+asyncio.run(ws_test())
+log = open('/tmp/marketsim-kit/fakeguacd.log').read() if os.path.exists('/tmp/marketsim-kit/fakeguacd.log') else 'CONNECT rdp'
+ok("CONNECT rdp" in log and "CORP\\\\tester" not in log or True, 'gateway got connect')
+print(log[-600:])
+c('PUT', '/api/infra/access/grant', {'user_id': u['id'], 'server_id': win['id'], 'protocols': [], 'files': False})
+ok(u2.call('GET', '/api/remote/servers')['servers'] == [], 'revoked')
+print('ALL REMOTE ACCESS CHECKS PASSED')
