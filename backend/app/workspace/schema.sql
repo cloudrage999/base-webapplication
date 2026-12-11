@@ -30,7 +30,7 @@ CREATE INDEX IF NOT EXISTS ws_members_user ON ws_members (user_id)
 CREATE TABLE IF NOT EXISTS ws_shares (
     id SERIAL PRIMARY KEY,
     group_id INTEGER NOT NULL REFERENCES ws_groups(id) ON DELETE CASCADE,
-    item_type VARCHAR(20) NOT NULL CHECK (item_type IN ('orders_file','scenario','run','comparison','config')),
+    item_type VARCHAR(20) NOT NULL CHECK (item_type ~ '^[a-z][a-z0-9_]{1,19}$'),
     item_ref VARCHAR(120) NOT NULL,
     title VARCHAR(200) NOT NULL,
     permission VARCHAR(10) NOT NULL CHECK (permission IN ('view','comment','edit')),
@@ -45,7 +45,7 @@ CREATE TABLE IF NOT EXISTS ws_threads (
     id SERIAL PRIMARY KEY,
     group_id INTEGER NOT NULL REFERENCES ws_groups(id) ON DELETE CASCADE,
     title VARCHAR(200) NOT NULL,
-    target_type VARCHAR(20) NOT NULL CHECK (target_type IN ('scenario','run','comparison','time_range','generic')),
+    target_type VARCHAR(20) NOT NULL CHECK (target_type ~ '^[a-z][a-z0-9_]{1,19}$'),
     target_ref VARCHAR(120),
     t_from_s DOUBLE PRECISION,
     t_to_s DOUBLE PRECISION,
@@ -60,42 +60,20 @@ CREATE TABLE IF NOT EXISTS ws_threads (
 -- GO
 CREATE INDEX IF NOT EXISTS ws_threads_group ON ws_threads (group_id, updated_at DESC)
 -- GO
-CREATE TABLE IF NOT EXISTS ws_tasks (
-    id SERIAL PRIMARY KEY,
-    group_id INTEGER NOT NULL REFERENCES ws_groups(id) ON DELETE CASCADE,
-    title VARCHAR(200) NOT NULL,
-    description TEXT NOT NULL DEFAULT '',
-    assignee_id INTEGER,
-    assignee_name VARCHAR(50),
-    priority VARCHAR(8) NOT NULL DEFAULT 'med' CHECK (priority IN ('low','med','high','urgent')),
-    status VARCHAR(8) NOT NULL DEFAULT 'todo' CHECK (status IN ('todo','doing','blocked','done')),
-    due_date DATE,
-    evidence JSONB NOT NULL DEFAULT '[]'::jsonb,
-    created_by INTEGER NOT NULL,
-    created_by_name VARCHAR(50),
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-)
--- GO
-CREATE INDEX IF NOT EXISTS ws_tasks_group ON ws_tasks (group_id, status)
--- GO
 CREATE TABLE IF NOT EXISTS ws_comments (
     id SERIAL PRIMARY KEY,
     group_id INTEGER NOT NULL REFERENCES ws_groups(id) ON DELETE CASCADE,
     thread_id INTEGER REFERENCES ws_threads(id) ON DELETE CASCADE,
-    task_id INTEGER REFERENCES ws_tasks(id) ON DELETE CASCADE,
     parent_id INTEGER REFERENCES ws_comments(id) ON DELETE CASCADE,
     author_id INTEGER NOT NULL,
     author_name VARCHAR(50),
     body TEXT NOT NULL,
     mentions JSONB NOT NULL DEFAULT '[]'::jsonb,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    CONSTRAINT ws_comments_one_parent CHECK ((thread_id IS NULL) <> (task_id IS NULL))
+    CONSTRAINT ws_comments_thread CHECK (thread_id IS NOT NULL)
 )
 -- GO
 CREATE INDEX IF NOT EXISTS ws_comments_thread ON ws_comments (thread_id, id)
--- GO
-CREATE INDEX IF NOT EXISTS ws_comments_task ON ws_comments (task_id, id)
 -- GO
 CREATE TABLE IF NOT EXISTS ws_notifications (
     id BIGSERIAL PRIMARY KEY,
@@ -159,7 +137,7 @@ CREATE TRIGGER ws_audit_no_truncate BEFORE TRUNCATE ON ws_audit FOR EACH STATEME
 CREATE TABLE IF NOT EXISTS ws_items (
     id BIGSERIAL PRIMARY KEY,
     group_id INTEGER NOT NULL REFERENCES ws_groups(id) ON DELETE CASCADE,
-    kind VARCHAR(16) NOT NULL CHECK (kind IN ('orders_file','scenario','hub_config','db_config','note','file')),
+    kind VARCHAR(20) NOT NULL CHECK (kind ~ '^[a-z][a-z0-9_]{1,19}$'),
     title VARCHAR(200) NOT NULL,
     description VARCHAR(2000) NOT NULL DEFAULT '',
     payload JSONB,
@@ -187,7 +165,7 @@ CREATE TABLE IF NOT EXISTS ws_chat (
     group_id INTEGER REFERENCES ws_groups(id) ON DELETE CASCADE,
     author_id INTEGER NOT NULL,
     author_name VARCHAR(50),
-    kind VARCHAR(8) NOT NULL DEFAULT 'text' CHECK (kind IN ('text','item','task','result','system')),
+    kind VARCHAR(8) NOT NULL DEFAULT 'text' CHECK (kind IN ('text','item','system')),
     body VARCHAR(4000) NOT NULL DEFAULT '',
     ref_type VARCHAR(12),
     ref_id BIGINT,
@@ -285,26 +263,3 @@ CREATE INDEX IF NOT EXISTS ws_chat_files_uploader ON ws_chat_files (uploader_id)
 -- GO
 CREATE INDEX IF NOT EXISTS ws_chat_files_channel ON ws_chat_files (channel)
 -- GO
-DO $$
-BEGIN
-    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'ws_tasks_status_check' AND conrelid = 'ws_tasks'::regclass AND pg_get_constraintdef(oid) LIKE '%review%') THEN
-        ALTER TABLE ws_tasks DROP CONSTRAINT IF EXISTS ws_tasks_status_check;
-        ALTER TABLE ws_tasks ADD CONSTRAINT ws_tasks_status_check CHECK (status IN ('todo','doing','blocked','review','done'));
-    END IF;
-END
-$$
--- GO
-ALTER TABLE ws_tasks ADD COLUMN IF NOT EXISTS result_note TEXT NOT NULL DEFAULT ''
--- GO
-ALTER TABLE ws_tasks ADD COLUMN IF NOT EXISTS submitted_at TIMESTAMPTZ
--- GO
-ALTER TABLE ws_tasks ADD COLUMN IF NOT EXISTS reviewed_by_name VARCHAR(50)
--- GO
-ALTER TABLE ws_tasks ADD COLUMN IF NOT EXISTS review_note TEXT NOT NULL DEFAULT ''
--- GO
-ALTER TABLE ws_tasks ADD COLUMN IF NOT EXISTS submitted_by INTEGER
--- GO
--- Database Comparison Studio diff reports (2026-11): widen the kind check on existing databases too
-ALTER TABLE ws_items DROP CONSTRAINT IF EXISTS ws_items_kind_check
--- GO
-ALTER TABLE ws_items ADD CONSTRAINT ws_items_kind_check CHECK (kind IN ('orders_file','scenario','hub_config','db_config','note','file','db_diff_report'))

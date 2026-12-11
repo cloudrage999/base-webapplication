@@ -2,15 +2,14 @@
 is decided here, per group, by the member's role:
 
     Viewer      read everything in the group
-    Analyst     + comment, open threads, create/edit own tasks (and tasks assigned to them)
+    Analyst     + comment, open threads
     Tester      + share their own items with the group
-    Maintainer  + manage group content (any share/thread/comment/task)
+    Maintainer  + manage group content (any share/thread/comment)
     Admin       + manage the group and its members (platform admins act as Admin in every group)
 
 Group non-members get 404 for everything in a group.  Every mutation writes an immutable audit row."""
 from __future__ import annotations
 
-import datetime as dt
 import logging
 import math
 import re
@@ -26,17 +25,31 @@ from .store import RANK, ROLES, Store, WsError, is_platform_admin, js
 logger = logging.getLogger(__name__)
 
 Role = Literal["Viewer", "Analyst", "Tester", "Maintainer", "Admin"]
-Priority = Literal["low", "med", "high", "urgent"]
-TStatus = Literal["todo", "doing", "blocked", "review", "done"]
-ItemType = Literal["orders_file", "scenario", "run", "comparison", "config"]
+ItemType = str
 Perm = Literal["view", "comment", "edit"]
-TargetType = Literal["scenario", "run", "comparison", "time_range", "generic"]
+TargetType = str
+
+# What can be shared with a group (a pointer to something that lives elsewhere in the app) and what a discussion thread can be
+# about. The base knows only generic kinds; a product registers its own objects at import time, with the SQL that returns the
+# owner's user id for a reference (None = nothing to check, e.g. an external link):
+#     register_shareable("scenario", "SELECT owner_id FROM scn_scenarios WHERE id = :r", int_ref=True)
+SHAREABLE: dict = {"link": None}
+THREAD_TARGETS: set = {"generic", "time_range"}
+_TYPE_RE = re.compile(r"^[a-z][a-z0-9_]{1,19}$")
+
+
+def register_shareable(item_type: str, owner_sql=None, thread_target: bool = True, int_ref: bool = False) -> None:
+    """owner_sql gets the reference as :r (an int when int_ref) and returns the owner's user id, or no row."""
+    if not _TYPE_RE.match(item_type):
+        raise ValueError(f"bad item type {item_type!r}")
+    SHAREABLE[item_type] = (owner_sql, int_ref) if owner_sql else None
+    if thread_target:
+        THREAD_TARGETS.add(item_type)
 
 REF_RE = re.compile(r"^[A-Za-z0-9_.:,\-]{1,120}$")
 MAX_MEMBERS = 500
 MAX_GROUPS = 500
 MAX_GROUPS_PER_USER = 30
-MAX_TASKS_PER_GROUP = 5000
 MAX_COMMENTS_PER_THREAD = 2000
 
 
@@ -122,6 +135,13 @@ class ShareIn(_In):
     def _chk(cls, v):
         return _ref(v)
 
+    @field_validator("item_type")
+    @classmethod
+    def _type(cls, v):
+        if v not in SHAREABLE:
+            raise ValueError(f"item_type must be one of: {', '.join(sorted(SHAREABLE))}")
+        return v
+
 
 class SharePatch(_In):
     permission: Optional[Perm] = None
@@ -139,6 +159,8 @@ class ThreadIn(_In):
     @model_validator(mode="after")
     def _v(self):
         _ref(self.target_ref)
+        if self.target_type not in THREAD_TARGETS:
+            raise ValueError(f"target_type must be one of: {', '.join(sorted(THREAD_TARGETS))}")
         if self.target_type != "generic" and not self.target_ref:
             raise ValueError("target_ref is required for this target type")
         if self.target_type == "time_range":
@@ -158,43 +180,6 @@ def _time_range(a, b):
         raise ValueError("t_from_s and t_to_s are required")
     if a < 0 or b > 10_000_000 or a > b:
         raise ValueError("time range must satisfy 0 <= t_from_s <= t_to_s <= 10000000")
-
-
-class EvidenceIn(_In):
-    type: Literal["run", "time_range", "comparison", "scenario", "asset"]       # asset = an item shared in the group's library
-    ref: str = Field(min_length=1, max_length=120)
-    t_from_s: Optional[float] = None
-    t_to_s: Optional[float] = None
-    label: str = Field("", max_length=120)
-
-    @model_validator(mode="after")
-    def _v(self):
-        _ref(self.ref)
-        if self.type == "time_range":
-            _time_range(self.t_from_s, self.t_to_s)
-        elif self.t_from_s is not None or self.t_to_s is not None:
-            raise ValueError("t_from_s/t_to_s only apply to time_range evidence")
-        return self
-
-
-class TaskIn(_In):
-    title: str = Field(min_length=1, max_length=200)
-    description: str = Field("", max_length=5000)
-    assignee_id: Optional[int] = None
-    priority: Priority = "med"
-    status: TStatus = "todo"
-    due_date: Optional[dt.date] = None
-    evidence: List[EvidenceIn] = Field(default_factory=list, max_length=10)
-
-
-class TaskPatch(_In):
-    title: Optional[str] = Field(None, min_length=1, max_length=200)
-    description: Optional[str] = Field(None, max_length=5000)
-    assignee_id: Optional[int] = None
-    priority: Optional[Priority] = None
-    status: Optional[TStatus] = None
-    due_date: Optional[dt.date] = None
-    evidence: Optional[List[EvidenceIn]] = Field(None, max_length=10)
 
 
 class ReadIn(_In):
@@ -222,83 +207,46 @@ async def _member(s: Store, c, gid: int, uid: int) -> dict:
     return m
 
 
-async def _assignee(s: Store, c, user: dict, gid: int, uid: int) -> dict:
-    """Who a task goes to (demand 4). A group Admin (or platform admin) may assign ANY active user: someone not yet in the group is added
-    to it as an Analyst -- the lowest role that can work on a task -- so they can see and update it. Only Admins reach this function."""
-    m = await s.one(c, "SELECT user_id, username, role FROM ws_members WHERE group_id = :g AND user_id = :u", g=gid, u=uid)
-    if m:
-        return m
-    u = await s.one(c, "SELECT id AS user_id, username FROM users WHERE id = :u AND COALESCE(is_active, TRUE)", u=uid)
-    if not u:
-        raise WsError(400, "That user does not exist or is disabled")
-    if await s.scalar(c, "SELECT COUNT(*) FROM ws_members WHERE group_id = :g", g=gid) >= MAX_MEMBERS:
-        raise WsError(409, "Member limit reached for this group")
-    await s.ex(c, "INSERT INTO ws_members (group_id, user_id, username, role, added_by) VALUES (:g, :u, :n, 'Analyst', :a) ON CONFLICT DO NOTHING",
-               g=gid, u=u["user_id"], n=u["username"], a=user["user_id"])
-    await s.audit(c, user, "member.add", gid, "user", u["user_id"], {"username": u["username"], "role": "Analyst", "reason": "task assignment"})
-    await s.notify(c, user, {u["user_id"]}, "membership", gid, "group", gid, f"{user['username']} added you to a group to assign you a task")
-    return {**u, "role": "Analyst"}
-
-
 async def _other_admins(s: Store, c, gid: int, uid: int) -> int:
     return await s.scalar(c, "SELECT COUNT(*) FROM ws_members WHERE group_id = :g AND role = 'Admin' AND user_id <> :u", g=gid, u=uid)
 
 
 async def _verify_owner(s: Store, c, user: dict, item_type: str, ref: str) -> None:
-    """Share only what you own.  Scenarios, runs, comparisons and configs live in Postgres and are checked;
-    orders files are client-side files nothing here can verify (only the title is stored, never the content)."""
-    if is_platform_admin(user) or item_type == "orders_file":
+    """Share only what you own: the registered owner query must return the caller's user id (platform admins share anything)."""
+    entry = SHAREABLE.get(item_type)
+    if entry is None or is_platform_admin(user):
         return
-    uid = user["user_id"]
-
-    async def has(t):
-        return await s.scalar(c, "SELECT to_regclass(:t) IS NOT NULL", t=t)
-
-    async def owner(sql, **p):
-        r = await s.scalar(c, sql, **p)
-        if r is None:
-            raise WsError(404, "Item not found")
-        if r != uid:
-            raise WsError(403, "You can only share items you own")
-    if item_type == "scenario" and ref.isdigit() and await has("scn_scenarios"):
-        await owner("SELECT owner_id FROM scn_scenarios WHERE id = :i", i=int(ref))
-    elif item_type == "run" and await has("scn_runs"):
-        await owner("SELECT user_id FROM scn_runs WHERE id = :i", i=ref)
-    elif item_type == "comparison" and await has("scn_runs"):
-        ids = [x for x in ref.split(",") if x]
-        if not 2 <= len(ids) <= 5:
-            raise WsError(400, "A comparison reference is 2 to 5 run ids separated by commas")
-        for i in ids:
-            await owner("SELECT user_id FROM scn_runs WHERE id = :i", i=i)
-    elif item_type == "config" and ref.isdigit() and await has("hub_configs"):
-        await owner("SELECT user_id FROM hub_configs WHERE id = :i", i=int(ref))
+    sql, int_ref = entry
+    if int_ref and not ref.isdigit():
+        raise WsError(404, "Item not found")
+    owner = await s.scalar(c, sql, r=int(ref) if int_ref else ref)
+    if owner is None:
+        raise WsError(404, "Item not found")
+    if owner != user["user_id"]:
+        raise WsError(403, "You can only share items you own")
 
 
-async def _comment(s: Store, c, user, ctx, *, thread=None, task=None, body: str, parent_id: Optional[int]) -> dict:
+async def _comment(s: Store, c, user, ctx, *, thread, body: str, parent_id: Optional[int]) -> dict:
     gid = ctx["group"]["id"]
     if parent_id is not None:
-        p = await s.one(c, "SELECT id FROM ws_comments WHERE id = :i AND thread_id IS NOT DISTINCT FROM CAST(:t AS INTEGER) AND task_id IS NOT DISTINCT FROM CAST(:k AS INTEGER)", i=parent_id, t=thread and thread["id"], k=task and task["id"])
+        p = await s.one(c, "SELECT id FROM ws_comments WHERE id = :i AND thread_id = :t", i=parent_id, t=thread["id"])
         if not p:
             raise WsError(400, "parent_id is not a comment of this discussion")
-    n = await s.scalar(c, "SELECT COUNT(*) FROM ws_comments WHERE thread_id IS NOT DISTINCT FROM CAST(:t AS INTEGER) AND task_id IS NOT DISTINCT FROM CAST(:k AS INTEGER)", t=thread and thread["id"], k=task and task["id"])
+    n = await s.scalar(c, "SELECT COUNT(*) FROM ws_comments WHERE thread_id = :t", t=thread["id"])
     if n >= MAX_COMMENTS_PER_THREAD:
         raise WsError(409, "This discussion has reached its comment limit")
     mentions = await s.resolve_mentions(c, gid, body)
-    row = await s.one(c, "INSERT INTO ws_comments (group_id, thread_id, task_id, parent_id, author_id, author_name, body, mentions) "
-                         "VALUES (:g, :t, :k, :p, :a, :n, :b, CAST(:m AS JSONB)) RETURNING *",
-                      g=gid, t=thread and thread["id"], k=task and task["id"], p=parent_id, a=user["user_id"], n=user["username"], b=body,
+    row = await s.one(c, "INSERT INTO ws_comments (group_id, thread_id, parent_id, author_id, author_name, body, mentions) "
+                         "VALUES (:g, :t, :p, :a, :n, :b, CAST(:m AS JSONB)) RETURNING *",
+                      g=gid, t=thread["id"], p=parent_id, a=user["user_id"], n=user["username"], b=body,
                       m=js([{"user_id": m["user_id"], "username": m["username"]} for m in mentions]))
-    what, ref_type, ref = (f"thread \"{thread['title']}\"", "thread", thread["id"]) if thread else (f"task \"{task['title']}\"", "task", task["id"])
+    what = f"thread \"{thread['title']}\""
     mentioned = {m["user_id"] for m in mentions}
-    await s.notify(c, user, mentioned, "mention", gid, ref_type, ref, f"{user['username']} mentioned you in {what}")
-    owners = {thread["created_by"]} if thread else {task["created_by"], task["assignee_id"]}
-    await s.notify(c, user, owners - mentioned, "comment", gid, ref_type, ref, f"{user['username']} commented on {what}")
-    if thread:
-        await s.ex(c, "UPDATE ws_threads SET updated_at = NOW() WHERE id = :i", i=thread["id"])
-    else:
-        await s.ex(c, "UPDATE ws_tasks SET updated_at = NOW() WHERE id = :i", i=task["id"])
-    await s.audit(c, user, "comment.create", gid, ref_type, ref, {"comment_id": row["id"], "mentions": [m["username"] for m in mentions], "length": len(body)})
-    await s.activity(c, user, gid, "commented", ref_type, ref, f"{user['username']} commented on {what}")
+    await s.notify(c, user, mentioned, "mention", gid, "thread", thread["id"], f"{user['username']} mentioned you in {what}")
+    await s.notify(c, user, {thread["created_by"]} - mentioned, "comment", gid, "thread", thread["id"], f"{user['username']} commented on {what}")
+    await s.ex(c, "UPDATE ws_threads SET updated_at = NOW() WHERE id = :i", i=thread["id"])
+    await s.audit(c, user, "comment.create", gid, "thread", thread["id"], {"comment_id": row["id"], "mentions": [m["username"] for m in mentions], "length": len(body)})
+    await s.activity(c, user, gid, "commented", "thread", thread["id"], f"{user['username']} commented on {what}")
     return row
 
 
@@ -314,13 +262,9 @@ async def overview(user=Depends(get_current_user)):
     s = S()
     async with s.engine.connect() as c:
         gids = await _scope(s, c, user, None)
-        mine = await s.one(c, "SELECT COUNT(*) FILTER (WHERE status <> 'done') AS open_tasks, "
-                              "COUNT(*) FILTER (WHERE status <> 'done' AND due_date < CURRENT_DATE) AS overdue FROM ws_tasks WHERE assignee_id = :u AND group_id = ANY(:g)", u=user["user_id"], g=gids)
-        by = await s.all(c, "SELECT status, COUNT(*) AS n FROM ws_tasks WHERE group_id = ANY(:g) GROUP BY status", g=gids)
-        return {"groups": len(gids), "my_open_tasks": mine["open_tasks"], "my_overdue_tasks": mine["overdue"],
+        return {"groups": len(gids),
                 "open_threads": await s.scalar(c, "SELECT COUNT(*) FROM ws_threads WHERE status = 'open' AND group_id = ANY(:g)", g=gids),
                 "shared_items": await s.scalar(c, "SELECT COUNT(*) FROM ws_shares WHERE group_id = ANY(:g)", g=gids),
-                "tasks_by_status": {r["status"]: r["n"] for r in by},
                 "unread": await s.scalar(c, "SELECT COUNT(*) FROM ws_notifications WHERE user_id = :u AND NOT is_read", u=user["user_id"])}
 
 
@@ -344,7 +288,6 @@ async def find_users(q: str = Query("", max_length=50), limit: int = Query(20, g
 _GROUP_LIST = """
 SELECT g.*, mm.role AS member_role, (SELECT COUNT(*) FROM ws_members x WHERE x.group_id = g.id) AS member_count,
        (SELECT COUNT(*) FROM ws_threads t WHERE t.group_id = g.id AND t.status = 'open') AS open_threads,
-       (SELECT COUNT(*) FROM ws_tasks k WHERE k.group_id = g.id AND k.status <> 'done') AS open_tasks,
        (SELECT COUNT(*) FROM ws_shares h WHERE h.group_id = g.id) AS share_count
 FROM ws_groups g LEFT JOIN ws_members mm ON mm.group_id = g.id AND mm.user_id = :u
 """
@@ -488,8 +431,7 @@ async def remove_member(gid: int, uid: int, user=Depends(get_current_user)):
             await s.ex(c, "DELETE FROM ws_groups WHERE id = :g", g=gid)
             await s.ex(c, "DELETE FROM ws_notifications WHERE group_id = :g", g=gid)
             return {"removed": uid, "group_deleted": True}
-        freed = await s.ex(c, "UPDATE ws_tasks SET assignee_id = NULL, assignee_name = NULL, updated_at = NOW() WHERE group_id = :g AND assignee_id = :u AND status <> 'done'", g=gid, u=uid)
-        await s.audit(c, user, "member.remove", gid, "user", uid, {"username": m["username"], "unassigned_tasks": freed, "new_admin": handed})
+        await s.audit(c, user, "member.remove", gid, "user", uid, {"username": m["username"], "new_admin": handed})
         await s.activity(c, user, gid, "member_removed", "user", uid, f"{m['username']} {'left' if uid == user['user_id'] else 'was removed from'} the group" + (f"; {handed} is now Admin" if handed else ""))
     return {"removed": uid, "new_admin": handed}
 
@@ -667,202 +609,8 @@ async def delete_comment(cid: int, user=Depends(get_current_user)):
         if cm["author_id"] != user["user_id"] and ctx["rank"] < RANK["Maintainer"]:
             raise WsError(403, "Only the author or a Maintainer/Admin can delete a comment")
         await s.ex(c, "DELETE FROM ws_comments WHERE id = :i", i=cid)
-        await s.audit(c, user, "comment.delete", cm["group_id"], "comment", cid, {"thread_id": cm["thread_id"], "task_id": cm["task_id"], "author": cm["author_name"]})
+        await s.audit(c, user, "comment.delete", cm["group_id"], "comment", cid, {"thread_id": cm["thread_id"], "author": cm["author_name"]})
     return {"deleted": cid}
-
-
-# ------------------------------------------------------------------------------------------------ tasks
-_TASK_SQL = """SELECT k.*, g.name AS group_name, (SELECT COUNT(*) FROM ws_comments c WHERE c.task_id = k.id) AS comment_count
-               FROM ws_tasks k JOIN ws_groups g ON g.id = k.group_id"""
-_PRIO_ORDER = "CASE k.priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'med' THEN 2 ELSE 3 END"
-
-
-@router.get("/tasks")
-async def list_tasks(group_id: Optional[int] = None, status: Optional[TStatus] = None, priority: Optional[Priority] = None, assignee_id: Optional[int] = None,
-                     unassigned: bool = False, q: str = Query("", max_length=100), limit: int = Page(), offset: int = Query(0, ge=0, le=100000), user=Depends(get_current_user)):
-    s = S()
-    async with s.engine.connect() as c:
-        gids = await _scope(s, c, user, group_id)
-        w = ("k.group_id = ANY(:g) AND (CAST(:st AS TEXT) IS NULL OR k.status = :st) AND (CAST(:pr AS TEXT) IS NULL OR k.priority = :pr) "
-             "AND (CAST(:asg AS INTEGER) IS NULL OR k.assignee_id = :asg) AND (NOT :un OR k.assignee_id IS NULL) AND (:q = '' OR k.title ILIKE :ql ESCAPE '\\')")
-        p = {"g": gids, "st": status, "pr": priority, "asg": assignee_id, "un": unassigned, "q": q, "ql": _like(q)}
-        rows = await s.all(c, f"{_TASK_SQL} WHERE {w} ORDER BY {_PRIO_ORDER}, k.due_date NULLS LAST, k.id DESC LIMIT :l OFFSET :o", l=limit, o=offset, **p)
-        total = await s.scalar(c, f"SELECT COUNT(*) FROM ws_tasks k WHERE {w}", **p)
-    return _page(rows, total, limit, offset)
-
-
-async def _check_assets(s: Store, c, gid: int, ev) -> None:
-    """An asset link must point at an item of the task's own group library (no leaking another group's files)."""
-    ids = [e.ref for e in (ev or []) if getattr(e, "type", None) == "asset"]
-    if not ids:
-        return
-    if not all(i.isdigit() for i in ids):
-        raise WsError(422, "An asset link is the number of a library item")
-    found = await s.scalar(c, "SELECT COUNT(*) FROM ws_items WHERE group_id = :g AND id = ANY(:i)", g=gid, i=[int(i) for i in set(ids)])
-    if found != len(set(ids)):
-        raise WsError(422, "Attach only items shared in this group's library")
-
-
-def _ev(ev) -> str:
-    return js([e.model_dump(exclude_none=True) for e in ev])
-
-
-@router.post("/groups/{gid}/tasks", status_code=201)
-async def create_task(gid: int, body: TaskIn, user=Depends(get_current_user)):
-    s = S()
-    async with s.tx() as c:
-        await s.group_ctx(c, user, gid, "admin")          # only group Admins / platform admins hand out tasks
-        if await s.scalar(c, "SELECT COUNT(*) FROM ws_tasks WHERE group_id = :g", g=gid) >= MAX_TASKS_PER_GROUP:
-            raise WsError(409, "Task limit reached for this group")
-        asg = await _assignee(s, c, user, gid, body.assignee_id) if body.assignee_id is not None else None
-        await _check_assets(s, c, gid, body.evidence)
-        t = await s.one(c, "INSERT INTO ws_tasks (group_id, title, description, assignee_id, assignee_name, priority, status, due_date, evidence, created_by, created_by_name) "
-                           "VALUES (:g, :ti, :d, :a, :an, :p, :s, :due, CAST(:ev AS JSONB), :u, :un) RETURNING *",
-                        g=gid, ti=body.title, d=body.description, a=asg and asg["user_id"], an=asg and asg["username"], p=body.priority, s=body.status, due=body.due_date,
-                        ev=_ev(body.evidence), u=user["user_id"], un=user["username"])
-        if asg:
-            await s.notify(c, user, {asg["user_id"]}, "assignment", gid, "task", t["id"], f"{user['username']} assigned you task \"{body.title}\"")
-        await s.audit(c, user, "task.create", gid, "task", t["id"], {"title": body.title, "assignee": asg and asg["username"], "priority": body.priority})
-        await s.activity(c, user, gid, "task_created", "task", t["id"], f"{user['username']} created task \"{body.title}\"" + (f" for {asg['username']}" if asg else ""))
-    return t
-
-
-async def _task(s: Store, c, user, kid: int, need: str = "read"):
-    t = await s.one(c, "SELECT * FROM ws_tasks WHERE id = :i", i=kid)
-    if not t:
-        raise WsError(404, "Task not found")
-    return t, await s.group_ctx(c, user, t["group_id"], need)
-
-
-@router.get("/tasks/{kid}")
-async def get_task(kid: int, limit: int = Page(200), offset: int = Query(0, ge=0, le=100000), user=Depends(get_current_user)):
-    s = S()
-    async with s.engine.connect() as c:
-        t, ctx = await _task(s, c, user, kid)
-        comments = await s.all(c, "SELECT * FROM ws_comments WHERE task_id = :t ORDER BY id LIMIT :l OFFSET :o", t=kid, l=limit, o=offset)
-        total = await s.scalar(c, "SELECT COUNT(*) FROM ws_comments WHERE task_id = :t", t=kid)
-    return {**t, "my_role": ctx["role"], "comments": _page(comments, total, limit, offset)}
-
-
-@router.patch("/tasks/{kid}")
-async def patch_task(kid: int, body: TaskPatch, user=Depends(get_current_user)):
-    s = S()
-    async with s.tx() as c:
-        t, ctx = await _task(s, c, user, kid, "read")
-        is_admin = ctx["rank"] >= RANK["Admin"]
-        if not is_admin:
-            # the assignee may only move their own task between todo / doing / blocked; finishing goes through "submit result"
-            if user["user_id"] != t["assignee_id"]:
-                raise WsError(403, "Only a group Admin or the task's assignee can change it")
-            if body.model_fields_set - {"status"} or body.status not in ("todo", "doing", "blocked"):
-                raise WsError(403, "You can set your task to todo, doing or blocked; use \"Submit result\" to finish it, an Admin approves it")
-            if t["status"] in ("review", "done"):
-                raise WsError(409, "This task was already submitted; an Admin decides on it")
-        ch = body.model_fields_set
-        sets, p, diff = [], {"i": kid}, {}
-        for f in ("title", "description", "priority", "status", "due_date"):
-            if f in ch:
-                v = getattr(body, f)
-                if v is None and f != "due_date":
-                    raise WsError(422, f"{f} cannot be null")
-                if v != t[f]:
-                    sets.append(f"{f} = :{f}"); p[f] = v; diff[f] = {"from": t[f], "to": v}
-        asg = None
-        if "assignee_id" in ch and body.assignee_id != t["assignee_id"]:
-            asg = await _assignee(s, c, user, t["group_id"], body.assignee_id) if body.assignee_id is not None else None
-            sets += ["assignee_id = :aid", "assignee_name = :an"]; p["aid"] = asg and asg["user_id"]; p["an"] = asg and asg["username"]
-            diff["assignee"] = {"from": t["assignee_name"], "to": asg and asg["username"]}
-        if "evidence" in ch:
-            if body.evidence is None:
-                raise WsError(422, "evidence cannot be null")
-            await _check_assets(s, c, t["group_id"], body.evidence)
-            sets.append("evidence = CAST(:ev AS JSONB)"); p["ev"] = _ev(body.evidence); diff["evidence"] = {"links": len(body.evidence)}
-        if not sets:
-            return {**t}
-        row = await s.one(c, f"UPDATE ws_tasks SET {', '.join(sets)}, updated_at = NOW() WHERE id = :i RETURNING *", **p)
-        if asg:
-            await s.notify(c, user, {asg["user_id"]}, "assignment", t["group_id"], "task", kid, f"{user['username']} assigned you task \"{row['title']}\"")
-        await s.audit(c, user, "task.update", t["group_id"], "task", kid, diff)
-        verb = f"moved task \"{row['title']}\" to {row['status']}" if "status" in diff else f"updated task \"{row['title']}\""
-        await s.activity(c, user, t["group_id"], "task_updated", "task", kid, f"{user['username']} {verb}")
-    return row
-
-
-@router.delete("/tasks/{kid}")
-async def delete_task(kid: int, user=Depends(get_current_user)):
-    s = S()
-    async with s.tx() as c:
-        t, ctx = await _task(s, c, user, kid, "admin")
-        await s.ex(c, "DELETE FROM ws_tasks WHERE id = :i", i=kid)
-        await s.audit(c, user, "task.delete", t["group_id"], "task", kid, {"title": t["title"]})
-        await s.activity(c, user, t["group_id"], "task_deleted", None, None, f"{user['username']} deleted task \"{t['title']}\"")
-    return {"deleted": kid}
-
-
-class SubmitIn(_In):
-    note: str = Field(min_length=1, max_length=4000)
-    evidence: List[EvidenceIn] = Field(default_factory=list, max_length=10)
-
-
-class ReviewIn(_In):
-    decision: Literal["approve", "changes"]
-    note: str = Field("", max_length=4000)
-
-
-@router.post("/tasks/{kid}/submit")
-async def submit_task(kid: int, body: SubmitIn, user=Depends(get_current_user)):
-    """The assignee returns the result: a note plus links to what they produced (run / comparison / scenario / time range).
-    The task moves to 'review'; the Admin who assigned it is notified and approves it or asks for changes."""
-    s = S()
-    async with s.tx() as c:
-        t, ctx = await _task(s, c, user, kid, "comment")
-        if user["user_id"] != t["assignee_id"] and ctx["rank"] < RANK["Admin"]:
-            raise WsError(403, "Only the assignee (or an Admin) can submit the result")
-        if t["status"] == "done":
-            raise WsError(409, "This task is already done")
-        await _check_assets(s, c, t["group_id"], body.evidence)
-        ev = list(t["evidence"] or []) + [e.model_dump(exclude_none=True) | {"by": user["username"]} for e in body.evidence]
-        if len(ev) > 40:
-            raise WsError(409, "Too many evidence links on this task")
-        row = await s.one(c, "UPDATE ws_tasks SET status = 'review', result_note = :n, submitted_at = NOW(), submitted_by = :u, evidence = CAST(:ev AS JSONB), updated_at = NOW() WHERE id = :i RETURNING *",
-                          n=body.note, ev=js(ev), i=kid, u=user["user_id"])
-        await s.ex(c, "INSERT INTO ws_comments (group_id, task_id, author_id, author_name, body) VALUES (:g, :t, :u, :un, :b)",
-                   g=t["group_id"], t=kid, u=user["user_id"], un=user["username"], b="Result submitted: " + body.note)
-        await s.notify(c, user, {t["created_by"]}, "task", t["group_id"], "task", kid, f"{user['username']} submitted a result for task \"{t['title']}\" - waiting for your review")
-        await s.audit(c, user, "task.submit", t["group_id"], "task", kid, {"evidence": len(body.evidence)})
-        await s.activity(c, user, t["group_id"], "task_result", "task", kid, f"{user['username']} submitted a result for task \"{t['title']}\"")
-    return row
-
-
-@router.post("/tasks/{kid}/review")
-async def review_task(kid: int, body: ReviewIn, user=Depends(get_current_user)):
-    """Admin decision on a submitted task: approve -> done, changes -> back to doing with the note."""
-    s = S()
-    async with s.tx() as c:
-        t, ctx = await _task(s, c, user, kid, "admin")
-        if t["status"] != "review":
-            raise WsError(409, "Only a submitted task can be reviewed")
-        if t.get("submitted_by") == user["user_id"] and await _other_admins(s, c, t["group_id"], user["user_id"]):
-            raise WsError(403, "You submitted this result yourself: another Admin of the group must review it")
-        new = "done" if body.decision == "approve" else "doing"
-        row = await s.one(c, "UPDATE ws_tasks SET status = :s, reviewed_by_name = :r, review_note = :n, updated_at = NOW() WHERE id = :i RETURNING *",
-                          s=new, r=user["username"], n=body.note, i=kid)
-        text_ = ("Approved" if new == "done" else "Changes requested") + (": " + body.note if body.note else "")
-        await s.ex(c, "INSERT INTO ws_comments (group_id, task_id, author_id, author_name, body) VALUES (:g, :t, :u, :un, :b)",
-                   g=t["group_id"], t=kid, u=user["user_id"], un=user["username"], b=text_)
-        await s.notify(c, user, {t["assignee_id"]} if t["assignee_id"] else set(), "task", t["group_id"], "task", kid,
-                       f"{user['username']} {'approved' if new == 'done' else 'asked for changes on'} your result for \"{t['title']}\"")
-        await s.audit(c, user, "task.review", t["group_id"], "task", kid, {"decision": body.decision})
-        await s.activity(c, user, t["group_id"], "task_updated", "task", kid, f"{user['username']} {'approved' if new == 'done' else 'asked for changes on'} task \"{t['title']}\"")
-    return row
-
-
-@router.post("/tasks/{kid}/comments", status_code=201)
-async def comment_task(kid: int, body: CommentIn, user=Depends(get_current_user)):
-    s = S()
-    async with s.tx() as c:
-        t, ctx = await _task(s, c, user, kid, "comment")
-        return await _comment(s, c, user, ctx, task=t, body=body.body, parent_id=body.parent_id)
 
 
 # ------------------------------------------------------------------------------------------------ notifications / activity / audit

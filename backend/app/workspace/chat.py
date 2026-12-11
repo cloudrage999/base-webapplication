@@ -1,7 +1,7 @@
 """Team chat: a floating chat bubble for every group (and 1:1 messages between people who share a group).
 
 Channels:  g:<group id>   |   d:<low user id>:<high user id>
-Message kinds: text | item (a library item card) | task (an assignment) | result (the reply to a task) | system
+Message kinds: text | item (a library item card) | system
 Delivery: stored in Postgres (history survives restarts), pushed over each user's WebSocket.  With several backends the
 push goes through Redis pub/sub (each backend delivers to the users connected to IT), so chat works across slots.
 Telegram-style extras: reply to a message, edit / delete your own, react with emoji, pin, search, files (uploaded to the group library, shown as a card).
@@ -16,7 +16,7 @@ import json
 import re
 import logging
 import time
-from typing import Any, Awaitable, Callable, Dict, List, Literal, Optional
+from typing import Any, Awaitable, Callable, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import Response
@@ -24,7 +24,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from auth import get_current_user
 from . import api as _api
-from .store import RANK, Store, WsError, disposition, js
+from .store import Store, WsError, disposition, js
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/workspace/chat", route_class=_api._Route)
@@ -204,23 +204,6 @@ async def _updated(s: Store, c, mid: int, rcpt: List[int]) -> dict:
 class DmIn(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     username: str = Field(min_length=1, max_length=50)
-
-
-class ChatTaskIn(BaseModel):
-    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
-    title: str = Field(min_length=1, max_length=200)
-    description: str = Field("", max_length=4000)
-    assignee: str = Field(min_length=1, max_length=50)
-    priority: Literal["low", "med", "high", "urgent"] = "med"
-    due_date: Optional[str] = Field(None, pattern=r"^\d{4}-\d{2}-\d{2}$")
-    item_ids: List[int] = Field(default_factory=list, max_length=10)
-
-
-class ResultIn(BaseModel):
-    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
-    body: str = Field(min_length=1, max_length=4000)
-    item_ids: List[int] = Field(default_factory=list, max_length=10)
-    status: Literal["doing", "blocked", "review"] = "review"     # "review" = result submitted; only an Admin sets a task to done
 
 
 async def _announce(s: Store, c, user, channel: str, row: dict, recipients: List[int]) -> None:
@@ -476,8 +459,6 @@ async def delete_message(mid: int, scope: str = Query("all", pattern="^(all|me)$
             if row["group_id"] is None:
                 raise WsError(403, "You can only delete your own messages")
             await s.group_ctx(c, user, row["group_id"], "manage")
-        if row["kind"] in ("task", "result"):
-            raise WsError(400, "Tasks and their results are part of the task history: close the task instead (or use Delete for me)")
         fid = ((row["meta"] or {}).get("file") or {}).get("id")
         if fid:
             await s.ex(c, "DELETE FROM ws_chat_files WHERE id = :i", i=fid)       # frees the sender's storage
@@ -550,64 +531,3 @@ async def chat_members(gid: int, user=Depends(get_current_user)):
         await s.group_ctx(c, user, gid, "read")
         return {"items": await s.all(c, "SELECT user_id, username, role FROM ws_members WHERE group_id = :g ORDER BY username", g=gid)}
 
-
-@router.post("/g/{gid}/task", status_code=201)
-async def chat_task(gid: int, body: ChatTaskIn, user=Depends(get_current_user)):
-    """Send a task to someone from the chat: creates a normal Workspace task (assignee notified) and posts a task card."""
-    s = _api.S()
-    _rate(user["user_id"])
-    channel = f"g:{gid}"
-    async with s.tx() as c:
-        await s.group_ctx(c, user, gid, "admin")          # only group Admins / platform admins assign tasks
-        asg = await s.one(c, "SELECT user_id, username FROM ws_members WHERE group_id = :g AND lower(username) = lower(:u)", g=gid, u=body.assignee)
-        if not asg:
-            raise WsError(400, "The assignee must be a member of this group")
-        ev = []
-        for iid in body.item_ids:
-            it = await s.one(c, "SELECT id, title, kind FROM ws_items WHERE id = :i AND group_id = :g", i=iid, g=gid)
-            if not it:
-                raise WsError(404, f"Item {iid} is not in this group")
-            ev.append({"type": "item", "id": it["id"], "title": it["title"], "kind": it["kind"]})
-        t = await s.one(c, "INSERT INTO ws_tasks (group_id, title, description, assignee_id, assignee_name, priority, status, due_date, evidence, created_by, created_by_name) "
-                           "VALUES (:g, :ti, :d, :a, :an, :p, 'todo', CAST(:due AS DATE), CAST(:ev AS JSONB), :u, :un) RETURNING *",
-                        g=gid, ti=body.title, d=body.description, a=asg["user_id"], an=asg["username"], p=body.priority, due=body.due_date, ev=js(ev), u=user["user_id"], un=user["username"])
-        await s.notify(c, user, {asg["user_id"]}, "assignment", gid, "task", t["id"], f"{user['username']} assigned you task \"{body.title}\"")
-        await s.audit(c, user, "task.create", gid, "task", t["id"], {"title": body.title, "assignee": asg["username"], "via": "chat"})
-        await s.activity(c, user, gid, "task_created", "task", t["id"], f"{user['username']} created task \"{body.title}\" for {asg['username']}")
-        row = await post(s, c, user, channel, "task", body.title, group_id=gid, ref_type="task", ref_id=t["id"],
-                         meta={"assignee": asg["username"], "assignee_id": asg["user_id"], "priority": body.priority, "due": body.due_date, "description": body.description[:500], "items": ev, "status": "todo"})
-        rcpt = [r["user_id"] for r in await s.all(c, "SELECT user_id FROM ws_members WHERE group_id = :g", g=gid)]
-    await _announce(s, None, user, channel, row, rcpt)
-    return {"task": t, "message": row}
-
-
-@router.post("/task/{kid}/result", status_code=201)
-async def task_result(kid: int, body: ResultIn, user=Depends(get_current_user)):
-    """Reply to a task with a result (text + library items). The assignee, the creator and Maintainers may answer."""
-    s = _api.S()
-    _rate(user["user_id"])
-    async with s.tx() as c:
-        t = await s.one(c, "SELECT * FROM ws_tasks WHERE id = :i", i=kid)
-        if not t:
-            raise WsError(404, "Task not found")
-        ctx = await s.group_ctx(c, user, t["group_id"], "comment")
-        if user["user_id"] != t["assignee_id"] and ctx["rank"] < RANK["Admin"]:
-            raise WsError(403, "Only the assignee or a group Admin can answer this task")
-        if t["status"] == "done":
-            raise WsError(409, "This task is already done")
-        ev = list(t["evidence"] or [])
-        for iid in body.item_ids:
-            it = await s.one(c, "SELECT id, title, kind FROM ws_items WHERE id = :i AND group_id = :g", i=iid, g=t["group_id"])
-            if not it:
-                raise WsError(404, f"Item {iid} is not in this group")
-            ev.append({"type": "item", "id": it["id"], "title": it["title"], "kind": it["kind"], "by": user["username"]})
-        await s.ex(c, "UPDATE ws_tasks SET status = :s, evidence = CAST(:ev AS JSONB), result_note = CASE WHEN CAST(:rv AS BOOLEAN) THEN :nb ELSE result_note END, submitted_at = CASE WHEN CAST(:rv AS BOOLEAN) THEN NOW() ELSE submitted_at END, submitted_by = CASE WHEN CAST(:rv AS BOOLEAN) THEN CAST(:uid AS INTEGER) ELSE submitted_by END, updated_at = NOW() WHERE id = :i", s=body.status, rv=(body.status == 'review'), uid=user["user_id"], nb=body.body, ev=js(ev), i=kid)
-        await s.ex(c, "INSERT INTO ws_comments (group_id, task_id, author_id, author_name, body) VALUES (:g, :t, :u, :un, :b)", g=t["group_id"], t=kid, u=user["user_id"], un=user["username"], b=body.body)
-        await s.notify(c, user, {t["created_by"], t["assignee_id"]}, "task", t["group_id"], "task", kid, f"{user['username']} replied to task \"{t['title']}\" ({body.status})")
-        await s.audit(c, user, "task.result", t["group_id"], "task", kid, {"status": body.status, "items": body.item_ids})
-        await s.activity(c, user, t["group_id"], "task_result", "task", kid, f"{user['username']} answered task \"{t['title']}\" ({body.status})")
-        row = await post(s, c, user, f"g:{t['group_id']}", "result", body.body, group_id=t["group_id"], ref_type="task", ref_id=kid,
-                         meta={"task_title": t["title"], "status": body.status, "items": [e for e in ev if e.get("by") == user["username"]][-10:]})
-        rcpt = [r["user_id"] for r in await s.all(c, "SELECT user_id FROM ws_members WHERE group_id = :g", g=t["group_id"])]
-    await _announce(s, None, user, f"g:{t['group_id']}", row, rcpt)
-    return row

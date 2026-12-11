@@ -24,9 +24,9 @@ def _get(env):
 
 def test_values_never_returned_and_weak_flagged():
     strong = "q7Zr-91xKd_Lm40vTs83wPb25nYc66"
-    d = _get({"REDIS_PASSWORD": "changeme", "HUBD_TOKEN": strong, "AKHQ_CLAIMS_TOKEN": "Summer2026!Summer2026!"})
+    d = _get({"REDIS_PASSWORD": "changeme", "GRAFANA_ADMIN_PASSWORD": strong, "BACKUP_PASSPHRASE": "Summer2026!Summer2026!"})
     by = {s["name"]: s for s in d["secrets"]}
-    assert by["REDIS_PASSWORD"]["weak"] and by["AKHQ_CLAIMS_TOKEN"]["weak"]
-    assert by["HUBD_TOKEN"]["visible"] and not by["HUBD_TOKEN"]["weak"] and len(by["HUBD_TOKEN"]["fingerprint"]) == 8
+    assert by["REDIS_PASSWORD"]["weak"] and by["BACKUP_PASSPHRASE"]["weak"]
+    assert by["GRAFANA_ADMIN_PASSWORD"]["visible"] and not by["GRAFANA_ADMIN_PASSWORD"]["weak"] and len(by["GRAFANA_ADMIN_PASSWORD"]["fingerprint"]) == 8
     blob = str(d)
     assert strong not in blob and "changeme" not in blob.replace("'changeme'", "")

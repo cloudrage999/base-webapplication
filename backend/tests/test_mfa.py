@@ -1,7 +1,7 @@
 """Multi-factor sign-in (TOTP): the maths (RFC 6238), the QR code, and the whole flow over HTTP against real Postgres + Redis:
 enrol, sign in with a code, replay refused, recovery codes single-use, five wrong codes end the attempt, the admin policy forces
 enrolment, an admin reset, and that an enrolment-only session cannot reach anything else."""
-import asyncio, os, sys, time, types, json, re
+import asyncio, os, sys, time, types
 import pytest
 
 sys.path.insert(0, os.path.dirname(__file__))

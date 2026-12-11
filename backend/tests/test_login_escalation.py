@@ -1,5 +1,5 @@
 """Escalating lockout (10 s, 30 s, 90 s ... capped) and the self-hosted picture captcha."""
-import asyncio, os, sys, re
+import asyncio, os, sys
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "app"))
 os.environ.setdefault("DATABASE_URL", "postgresql+asyncpg://x:y@127.0.0.1:1/z")
 os.environ.setdefault("JWT_SECRET", "x")

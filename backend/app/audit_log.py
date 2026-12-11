@@ -37,28 +37,13 @@ logger = logging.getLogger(__name__)
 # stolen a valid session token a way to fingerprint lockout timing --
 # admins can still see everything for every user.
 OWN_VISIBLE_EVENT_TYPES = {
-    "session_connect",
-    "session_disconnect",
     "login_success",          # own successful sign-ins (with IP) -- several systems may be signed in at once
     "login_other_system",     # "your account was just opened from another system"
-    "hub_backlog_drain",
     "password_changed",
-    "mfa_enabled",              # changes to the person's own sign-in security
+    "mfa_enabled",            # changes to the person's own sign-in security
     "mfa_disabled",
     "mfa_recovery_regenerated",
     "logout",
-    "hub_config_saved",
-    "hub_config_deleted",
-    # DB config save/delete/activate -- deliberately a DIFFERENT event type
-    # from "config_changed" below. "config_changed" is reserved for
-    # admin-only System Configuration (Redis URL, Kafka bootstrap, captcha
-    # keys) and should stay admin-only; a regular user's OWN DB config
-    # changes are their own business and belong in their own-visible log,
-    # which is why this is a separate type rather than reusing that one.
-    "db_config_changed",
-    # Design Scenarios: baseline approvals/retirements are the user's own record of what they accepted
-    "scenario_baseline_approved",
-    "scenario_baseline_retired",
 }
 
 ALL_EVENT_TYPES = OWN_VISIBLE_EVENT_TYPES | {

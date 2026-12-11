@@ -1,5 +1,5 @@
 """A throwaway Postgres for tests: SCN_TEST_DB_URL if set, else a temp cluster from the local PostgreSQL install."""
-import glob, os, shutil, socket, subprocess, tempfile, time
+import glob, os, shutil, socket, subprocess, tempfile
 
 
 def _free():

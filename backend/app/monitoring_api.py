@@ -15,7 +15,6 @@ from fastapi import APIRouter, Depends, HTTPException
 
 from auth import get_current_user
 
-import capacity as _capacity
 
 router = APIRouter()
 PROM = os.getenv("PROMETHEUS_URL", "http://prometheus:9090")
@@ -121,5 +120,4 @@ async def snapshot(current_user: dict = Depends(get_current_user)):
     snap = dict(await _cached("admin", ADMIN_QUERIES))     # copy: the shared snapshot itself is never modified
     snap["scope"] = "admin"
     snap["grafana"] = GRAFANA_PATH
-    snap["capacity"] = _capacity.info()
     return snap

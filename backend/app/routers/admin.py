@@ -1,12 +1,7 @@
-# ruff: noqa: F401
 import os
-import time
-import threading
 import sys
-import collections
-import ipaddress
 import json
-import orjson  # PERFORMANCE (2026-09): faster drop-in serializer for the
+import orjson
 # per-response WebSocket push hot path (WebSocketManager._flush_user) --
 # same reasoning as session_manager.py's own use of it, see that file's
 # import comment for the compatibility verification.
@@ -17,69 +12,22 @@ def _fast_dumps_str(obj) -> str:
         return orjson.dumps(obj, option=orjson.OPT_NON_STR_KEYS).decode()
     except Exception:
         return json.dumps(obj)
-import asyncio
-import socket
 import logging
-import concurrent.futures
 from datetime import datetime, timezone
-from typing import Dict, Optional
-from pathlib import Path
+from typing import Optional
 
-from fastapi import FastAPI, WebSocket, HTTPException, Depends, WebSocketDisconnect, status, Request, Query
-from fastapi.security import HTTPAuthorizationCredentials
-from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi import HTTPException, Depends, status, Query
 from fastapi.responses import Response
-from pydantic import BaseModel, validator, Field
-import uvicorn
+from pydantic import BaseModel
 from sqlalchemy import select
 
-from config import settings, kafka_api_version
 from database import AsyncSessionLocal
-from models import User, HubConfig, OrderCounter, UserDbConfig, AuditLog, PasswordHistory, AppConfig
-import auth
-from auth import (
-    init_redis, create_token, get_current_user, revoke_token,
-    security, hash_password, verify_password,
-    record_password_history, is_password_reused,
-)
-from security_utils import (
-    validate_password_strength, validate_username, PasswordPolicyError,
-    check_login_gate, note_login_failure, note_login_success,
-    verify_captcha,
-    generate_simple_captcha, verify_simple_captcha,
-)
+from models import User
+from auth import get_current_user, hash_password, record_password_history, is_password_reused
+from security_utils import validate_password_strength, validate_username, PasswordPolicyError
 import audit_log
 import app_config as app_config_module
-from mmtp_service.dynamic_sender import DynamicMMTPSender
-from mmtp_service.dynamic_receiver import DynamicMMTPReceiver
-from mmtp_service import hubd_client as _hubd_client
-from session_manager import TradingSessionManager, session_manager as global_session_manager
-from sle_message_parser import (
-    get_message_structure,
-    parse_message,
-    build_message,
-    get_message_size_info,
-    detect_message_type,
-    MESSAGE_REGISTRY,
-    FieldType
-)
-from oracle_refdata import (
-    UserOracleCredentials, BoundOracleRefData, ensure_thick_mode, ensure_oracle_client,
-    client_info as oracle_client_info,
-    test_connection as oracle_test_connection,
-)
-from order_generator import generate_orders as generate_orders_impl, DISTRIBUTION_INFO
-import cpu_pool
-from fastapi.responses import PlainTextResponse
-from io import StringIO
 
-try:
-    from kafka import KafkaProducer
-    HAS_KAFKA = True
-except ImportError:
-    HAS_KAFKA = False
-    logging.warning("Kafka not available")
 
 logger = logging.getLogger("main")   # same logger name as before the split, so log filters keep working
 
@@ -88,8 +36,6 @@ from deps import require_admin
 from auth import ctl as _ctl
 
 from schemas import UserCreate
-from mmtp_manager import mmtp_manager
-from ws_manager import websocket_manager
 
 router = APIRouter()
 
@@ -373,8 +319,7 @@ async def reset_user_password(user_id: int, data: dict, current_user: dict = Dep
 
 
 async def _kill_all_sessions_for_user(user_id: int):
-    """Revoke every Redis session token and tear down any live MMTP hub
-    connection for this user. Used by deactivate/delete so access is cut
+    """Revoke every Redis session token of this user. Used by deactivate/delete so access is cut
     off immediately, not just at the next login attempt."""
     try:
         c = _ctl()
@@ -402,14 +347,6 @@ async def _kill_all_sessions_for_user(user_id: int):
     except Exception as e:
         logger.error(f"Failed to revoke sessions for user {user_id}: {e}")
 
-    hub_keys = [k for k in list(mmtp_manager.sessions.keys()) if k.startswith(f"{user_id}_")]
-    for key in hub_keys:
-        hub_name = key[len(f"{user_id}_"):]
-        try:
-            await mmtp_manager.disconnect_session(user_id, hub_name)
-            await _main.session_manager.end_session(user_id, hub_name, reason="user_deactivated")
-        except Exception as e:
-            logger.error(f"Failed to tear down session {key} on deactivate: {e}")
 
 
 # === SYSTEM CONFIGURATION (admin-only; Configuration tab → System Configuration) ===
@@ -436,10 +373,8 @@ async def verify_system_config(current_user: dict = Depends(require_admin)):
 _INFRA_SECRETS = [
     # env name, used by, how to change it
     ("POSTGRES_PASSWORD", "postgres, backends, backup", "./rotate-db-password.sh (changes the role and the secret together)"),
-    ("REDIS_PASSWORD", "redis, backends, respd, hubd, redis-exporter", "./secretsctl.sh rotate redis_password"),
-    ("ENCRYPTION_KEY", "backends (encrypts stored hub/DB credentials)", "never rotate in place: stored credentials become unreadable. Back it up: ./secretsctl.sh backup <file.enc> (it is also inside every backup set)"),
-    ("AKHQ_CLAIMS_TOKEN", "backends <-> AKHQ", "./secretsctl.sh rotate akhq_claims_token"),
-    ("HUBD_TOKEN", "backends <-> hubd", "./secretsctl.sh rotate hubd_token"),
+    ("REDIS_PASSWORD", "redis, backends, redis-exporter", "./secretsctl.sh rotate redis_password"),
+    ("ENCRYPTION_KEY", "backends (encrypts stored server credentials)", "never rotate in place: stored credentials become unreadable. Back it up: ./secretsctl.sh backup <file.enc> (it is also inside every backup set)"),
     ("BACKUP_PASSPHRASE", "backup service (encrypts every backup file; not visible to the backend)", "generated on first start. Keep a copy OFF this server. Changing it only affects NEW backups: keep the old value for the old ones"),
     ("GRAFANA_ADMIN_PASSWORD", "grafana (not visible to the backend)", "./secretsctl.sh rotate grafana_admin_password"),
 ]
@@ -579,38 +514,3 @@ async def export_logs(
     return Response(content="\ufeff" + buf.getvalue(), media_type="text/csv; charset=utf-8",
                     headers={"Content-Disposition": f'attachment; filename="audit-log-{stamp}.csv"',
                              "X-Rows": str(len(result["entries"])), "Cache-Control": "no-store"})
-
-
-# ---------------------------------------------------------------------------------------------------------------------
-# Rate limits (Configuration > Rate limit): per hub and per user, for sending orders and receiving responses
-# ---------------------------------------------------------------------------------------------------------------------
-class RateLimitsIn(BaseModel):
-    rules: dict
-
-
-@router.get("/api/admin/rate-limits")
-async def get_rate_limits(current_user: dict = Depends(require_admin)):
-    import rate_limit as _rl
-    rules = _rl.parse_rules(await app_config_module.get_config("RATE_LIMITS"))
-    async with AsyncSessionLocal() as db:
-        users = (await db.execute(select(User))).scalars().all()
-        hubs = (await db.execute(select(HubConfig.hub_name).distinct())).scalars().all()
-    names = {u.id: u.username for u in users}
-    live = [{**r, "username": names.get(r["user_id"], str(r["user_id"]))} for r in mmtp_manager.rate_snapshot()]
-    return {"rules": rules, "hubs": sorted(set(hubs)), "users": [{"id": u.id, "username": u.username, "role": u.role} for u in users],
-            "live": live, "live_scope": "this backend process only"}
-
-
-@router.put("/api/admin/rate-limits")
-async def put_rate_limits(body: RateLimitsIn, current_user: dict = Depends(require_admin)):
-    import rate_limit as _rl
-    try:
-        clean = _rl.validate_rules(body.rules)
-    except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
-    # an empty rule set is stored as "" (= no limits)
-    value = json.dumps(clean, separators=(",", ":")) if clean["hubs"] else ""
-    await app_config_module.set_config("RATE_LIMITS", value, updated_by=current_user["username"])
-    audit_log.write_audit_background(current_user["user_id"], current_user["username"], "config_changed",
-                                     detail="updated rate limits", severity="warning")
-    return {"rules": clean}

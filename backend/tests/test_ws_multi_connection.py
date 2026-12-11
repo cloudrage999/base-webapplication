@@ -1,7 +1,7 @@
 """Same account open in two browsers: both must receive pushes, and closing one
 must not silence the other (2026-10). WebSocketManager is exercised in isolation
 (its source is lifted out of main.py so the test needs no DB/Redis/Oracle)."""
-import os, re, sys, json, asyncio, logging
+import os, re, json, asyncio, logging
 SRC = open(os.path.join(os.path.dirname(__file__), "..", "app", "ws_manager.py"), encoding="utf-8", errors="replace").read()
 m = re.search(r"^class WebSocketManager:.*?(?=^websocket_manager = WebSocketManager\(\))", SRC, re.S | re.M)
 ns = {"os": os, "asyncio": asyncio, "time": __import__("time"), "logger": logging.getLogger("t"), "Dict": __import__("typing").Dict, "Optional": __import__("typing").Optional,

@@ -2,7 +2,7 @@
 
 WHY: schema.sql only runs on a brand-new Postgres volume, and `scripts/migrate.py` used to run only from `manage.sh update/migrate` or the
 native installer.  Anyone who simply recreated the containers on an existing database got new code on an old schema (for example
-"column hub_configs.window_size does not exist" after the rate-limit release).  Running the same, already-proven runner here closes that gap.
+a missing column after an update).  Running the same, already-proven runner here closes that gap.
 
 SAFETY: scripts/migrate.py is forward-only, runs each file in one transaction, records it in schema_migrations, refuses an edited
 migration, and serializes concurrent runners with a Postgres advisory lock - so several backends starting together are fine.
@@ -33,49 +33,12 @@ def _find() -> Path | None:
     return None
 
 
-# Safety net: the columns the rate-limit / profile / fault-injection release needs. The same statements are in migrations/0002 and schema.sql;
-# running them again is a no-op (IF NOT EXISTS), but it keeps the backend working even if a deployment copied the code and forgot the migration file.
-_ENSURE = (
-    "ALTER TABLE hub_configs ADD COLUMN IF NOT EXISTS window_size INTEGER",
-    "ALTER TABLE hub_configs ADD COLUMN IF NOT EXISTS rate_limit INTEGER NOT NULL DEFAULT 0",
-    "ALTER TABLE hub_configs ADD COLUMN IF NOT EXISTS rate_burst INTEGER NOT NULL DEFAULT 0",
-    "ALTER TABLE hub_configs ADD COLUMN IF NOT EXISTS hub_rate_limit INTEGER NOT NULL DEFAULT 0",
-    "ALTER TABLE hub_configs ADD COLUMN IF NOT EXISTS rate_mode VARCHAR(10) NOT NULL DEFAULT 'shape'",
-    "ALTER TABLE hub_configs ADD COLUMN IF NOT EXISTS profile VARCHAR(20) NOT NULL DEFAULT 'custom'",
-    "ALTER TABLE hub_configs ADD COLUMN IF NOT EXISTS allow_fault_injection BOOLEAN NOT NULL DEFAULT FALSE",
-)
-
-
-async def ensure_columns() -> bool:
-    """Idempotent column check/creation through the app's own engine (under an advisory lock). Never raises."""
-    try:
-        from sqlalchemy import text
-
-        import database
-        async with database.engine.begin() as c:
-            await c.execute(text("SELECT pg_advisory_xact_lock(727274102)"))
-            have = {r[0] for r in (await c.execute(text(
-                "SELECT column_name FROM information_schema.columns WHERE table_name='hub_configs'"))).all()}
-            if not have:
-                return True                                   # no such table here (a test database): nothing to do
-            missing = [st for st in _ENSURE if st.split("ADD COLUMN IF NOT EXISTS ")[1].split()[0] not in have]
-            for st in missing:
-                await c.execute(text(st))
-            if missing:
-                logger.warning("added %d missing hub_configs column(s) (migration 0002 was not in this deployment)", len(missing))
-        return True
-    except Exception as e:  # noqa: BLE001
-        logger.error("could not verify the hub_configs columns: %s", e)
-        return False
-
-
 async def run_pending(timeout: float = 120.0) -> bool:
     """True when the database is up to date (or auto-migration is off); False when something failed."""
     if os.environ.get("AUTO_MIGRATE", "1").strip().lower() in ("0", "false", "no", "off"):
         logger.info("AUTO_MIGRATE=0: not applying database migrations at startup")
         return True
-    ok = await _run_migrations(timeout)
-    return (await ensure_columns()) and ok
+    return await _run_migrations(timeout)
 
 
 class _MigrateExit(Exception):
@@ -111,6 +74,6 @@ async def _run_migrations(timeout: float) -> bool:
         return False
     if rc != 0:
         logger.error("database migration reported a problem (exit %s). Run './manage.sh migrate' to see it. "
-                     "Features that need the new columns (hub rate limits / profiles) will fail until it is fixed.", rc)
+                     "Features that need the new schema will fail until it is fixed.", rc)
         return False
     return True

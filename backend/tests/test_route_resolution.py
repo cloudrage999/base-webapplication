@@ -53,5 +53,5 @@ def test_the_most_polled_routes_are_matched_first():
         rs = r.original_router.routes if hasattr(r, "original_router") else [r]
         first.extend(getattr(x, "path", "") for x in rs)
     pos = {p: i for i, p in reversed(list(enumerate(first)))}
-    for hot in ("/api/scenarios/capture/status", "/api/monitoring/snapshot", "/api/hubmetrics/live", "/api/orders/send_bulk/active"):
+    for hot in ("/api/monitoring/snapshot",):
         assert pos[hot] < pos["/api/auth/me"], hot

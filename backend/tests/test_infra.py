@@ -258,44 +258,8 @@ def test_addresses_from_ifconfig_old_and_new_and_hostname():
 
 
 # ---- Database Compare: Oracle Thick mode runs the synchronous driver behind the async adapter API ----------------------------
-def test_oracle_thick_thread_facade():
-    from dbcompare.adapters import _ThreadConn
-
-    class Cur:
-        arraysize = 100
-        def __init__(self): self.rows, self.closed = [(1,), (2,), (3,)], False
-        def execute(self, sql, p): self.sql = sql
-        def fetchmany(self, n): out, self.rows = self.rows[:n], self.rows[n:]; return out
-        def fetchall(self): out, self.rows = self.rows, []; return out
-        def close(self): self.closed = True
-        description = [("N",)]
-
-    class Conn:
-        version = "11.2.0.4.0"
-        def cursor(self): self.c = Cur(); return self.c
-        def rollback(self): self.rb = True
-        def close(self): self.cl = True
-
-    async def go():
-        raw = Conn()
-        c = _ThreadConn(raw)
-        c.call_timeout = 5000
-        assert raw.call_timeout == 5000 and c.version == "11.2.0.4.0"
-        with c.cursor() as cur:
-            cur.arraysize = 2
-            await cur.execute("SELECT 1 FROM dual")
-            assert await cur.fetchmany(2) == [(1,), (2,)] and await cur.fetchmany(2) == [(3,)] and cur.description == [("N",)]
-            assert raw.c.arraysize == 2
-        assert raw.c.closed
-        await c.rollback(); await c.close()
-        assert raw.rb and raw.cl
-    asyncio.run(go())
 
 
-def test_oracle_client_search_includes_system_path():
-    import oracle_refdata as O
-    dirs = O._client_dirs()
-    assert dirs[-1] is None and all(d is None or os.path.isdir(d) for d in dirs)
 
 
 # ---- Remote Access: the Guacamole tunnel's parser / encoder and what the browser may send ----------------------------------------

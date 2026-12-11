@@ -1,4 +1,4 @@
-import asyncio, os, sys, time
+import asyncio, os, sys
 os.environ.setdefault("DATABASE_URL", "postgresql+asyncpg://x:y@127.0.0.1:1/z")
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "app"))
 import redis.asyncio as aioredis

@@ -1,9 +1,7 @@
 """GET /api/auth/login-state: the login page learns after a reload that a captcha is required / the address is locked."""
 import asyncio, os, sys
-import pytest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "app"))
 os.environ.setdefault("JWT_SECRET", "x"); os.environ.setdefault("ENVIRONMENT", "development")
-import redis.asyncio as aioredis
 import security_utils as su
 
 

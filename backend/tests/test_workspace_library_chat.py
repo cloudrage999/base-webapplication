@@ -1,11 +1,11 @@
-"""Team library (real content, no secrets, quota, permissions) and chat (channels, DMs, tasks, results, unread)."""
-import asyncio, os, sys, gzip
+"""Team library (real content, no secrets, quota, permissions) and chat (channels, DMs, unread)."""
+import os, sys
 import pytest
 
 sys.path.insert(0, os.path.dirname(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "app"))
 import test_workspace as tw                      # reuse the Postgres harness (users, groups, roles)
-from test_workspace import env, run, ROLE_OF
+from test_workspace import env, run
 from workspace import library, chat
 import httpx
 from fastapi import FastAPI
@@ -34,8 +34,8 @@ def test_library_roundtrip_secrets_stripped_and_permissions():
         e = await env()
         g = await e.group()
         ann, cat, eve = client_for(e, "ann"), client_for(e, "cat"), client_for(e, "eve")
-        # hub config: password-like keys are removed by the server whatever the client sends
-        r = await cat.post(f"{P}/groups/{g}/items", json={"kind": "hub_config", "title": "Hub A", "payload": {"hub_name": "A", "server_ip": "10.0.0.1", "sender_password": "SECRET", "nested": {"api_token": "T", "port": 5}}})
+        # a JSON document: password-like keys are removed by the server whatever the client sends
+        r = await cat.post(f"{P}/groups/{g}/items", json={"kind": "json", "title": "Hub A", "payload": {"hub_name": "A", "server_ip": "10.0.0.1", "sender_password": "SECRET", "nested": {"api_token": "T", "port": 5}}})
         assert r.status_code == 201, r.text
         iid = r.json()["id"]
         got = (await ann.get(f"{P}/items/{iid}")).json()
@@ -44,11 +44,16 @@ def test_library_roundtrip_secrets_stripped_and_permissions():
         # a Viewer can read but not share
         assert (await eve.get(f"{P}/items/{iid}")).status_code == 200
         assert (await eve.post(f"{P}/groups/{g}/items", json={"kind": "note", "title": "n", "payload": {"t": "x"}})).status_code == 403
+        # an unknown kind, or a file kind sent as JSON, is refused; a product can register its own kinds
+        assert (await cat.post(f"{P}/groups/{g}/items", json={"kind": "orders_file", "title": "x", "payload": {}})).status_code == 400
+        assert (await cat.post(f"{P}/groups/{g}/items", json={"kind": "file", "title": "x", "payload": {}})).status_code == 400
+        library.register_kind("recipe", "recipe", json=True)
+        assert (await cat.post(f"{P}/groups/{g}/items", json={"kind": "recipe", "title": "soup", "payload": {"salt": 1}})).status_code == 201
         # outsiders get 404
         assert (await client_for(e, "out").get(f"{P}/items/{iid}")).status_code == 404
         # file: upload (gzip at rest), download returns the exact bytes
         data = ("line\n" * 5000).encode()
-        r = await cat.post(f"{P}/groups/{g}/items/upload", params={"kind": "orders_file", "title": "orders", "filename": "o.txt"}, content=data)
+        r = await cat.post(f"{P}/groups/{g}/items/upload", params={"kind": "file", "title": "orders", "filename": "o.txt"}, content=data)
         assert r.status_code == 201, r.text
         row = r.json()
         assert row["size_bytes"] == len(data) and row["line_count"] == 5000 and row["stored_bytes"] < len(data)
@@ -58,7 +63,7 @@ def test_library_roundtrip_secrets_stripped_and_permissions():
         assert (await eve.delete(f"{P}/items/{row['id']}")).status_code == 403
         assert (await cat.delete(f"{P}/items/{row['id']}")).status_code == 200
         lst = (await ann.get(f"{P}/groups/{g}/items")).json()
-        assert lst["total"] == 1 and lst["used_bytes"] > 0
+        assert lst["total"] == 2 and lst["used_bytes"] > 0          # the JSON document and the registered kind; the file was deleted
     run(go())
 
 
@@ -104,19 +109,6 @@ def test_chat_flow():
         it = (await cat.post(f"{P}/groups/{g}/items", json={"kind": "note", "title": "checklist", "payload": {"a": 1}})).json()
         r = await cat.post(f"{P}/chat/{ch}/messages", json={"item_id": it["id"]})
         assert r.status_code == 201 and r.json()["kind"] == "item" and r.json()["meta"]["title"] == "checklist"
-        # send a task from chat, answer it with a result
-        assert (await bob.post(f"{P}/chat/g/{g}/task", json={"title": "no", "assignee": "cat"})).status_code == 403   # Maintainer: only Admins assign
-        r = await ann.post(f"{P}/chat/g/{g}/task", json={"title": "Run morning orders", "assignee": "cat", "priority": "high", "item_ids": [it["id"]]})
-        assert r.status_code == 201, r.text
-        kid = r.json()["task"]["id"]
-        assert (await ann.post(f"{P}/chat/g/{g}/task", json={"title": "x", "assignee": "out"})).status_code == 400    # not a member
-        assert (await dan.post(f"{P}/chat/task/{kid}/result", json={"body": "not mine"})).status_code == 403          # neither assignee nor an Admin
-        r = await cat.post(f"{P}/chat/task/{kid}/result", json={"body": "done, 12k orders accepted", "item_ids": [it["id"]], "status": "review"})
-        assert r.status_code == 201 and r.json()["kind"] == "result"
-        t = (await ann.get(f"{P}/tasks/{kid}")).json()
-        assert (t.get("task") or t)["status"] == "review" and t["result_note"].startswith("done, 12k")
-        assert (await cat.post(f"{P}/chat/task/{kid}/result", json={"body": "x", "status": "done"})).status_code == 422   # only an Admin completes
-        assert (await ann.post(f"{P}/tasks/{kid}/review", json={"decision": "approve"})).json()["status"] == "done"
         # direct messages need a common group
         r = await cat.post(f"{P}/chat/dm", json={"username": "dan"})
         assert r.status_code == 200
@@ -287,7 +279,7 @@ def test_download_with_non_ascii_title_and_filename():
         assert r.status_code == 201, r.text
         d = await ann.get(f"{P}/items/{r.json()['id']}/download")
         assert d.status_code == 200 and "filename*=UTF-8''" in d.headers["content-disposition"]
-        u = await ann.post(f"{P}/groups/{g}/items/upload", params={"kind": "orders_file", "title": "فایل", "filename": 'س"فارش\r\n.txt'}, content=b"a\nb\n")
+        u = await ann.post(f"{P}/groups/{g}/items/upload", params={"kind": "file", "title": "فایل", "filename": 'س"فارش\r\n.txt'}, content=b"a\nb\n")
         assert u.status_code == 201, u.text
         d = await ann.get(f"{P}/items/{u.json()['id']}/download")
         assert d.status_code == 200 and d.content == b"a\nb\n" and "\n" not in d.headers["content-disposition"]

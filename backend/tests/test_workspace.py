@@ -17,7 +17,6 @@ from pg_helper import TempPg
 from auth import get_current_user
 from workspace import api as ws_api
 from workspace.store import Store
-from scenarios.store import Store as ScnStore
 
 _pg = TempPg()
 pytestmark = pytest.mark.skipif(not _pg.url, reason="no PostgreSQL available")
@@ -70,8 +69,9 @@ async def env():
         await c.execute(text("CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY, username VARCHAR(50) UNIQUE NOT NULL, role VARCHAR(20) DEFAULT 'user', is_active BOOLEAN DEFAULT TRUE)"))
         for n, (i, r) in USERS.items():
             await c.execute(text("INSERT INTO users (id, username, role) VALUES (:i, :n, :r) ON CONFLICT DO NOTHING"), dict(i=i, n=n, r=r))
-        await c.execute(text("CREATE TABLE IF NOT EXISTS hub_configs (id SERIAL PRIMARY KEY, user_id INTEGER NOT NULL, hub_name VARCHAR(100))"))
-    await ScnStore(eng).ensure_schema()
+        await c.execute(text("CREATE TABLE IF NOT EXISTS demo_docs (id INTEGER PRIMARY KEY, owner_id INTEGER NOT NULL)"))
+    # a product object that can be shared: what a project registers for its own objects
+    ws_api.register_shareable("doc", "SELECT owner_id FROM demo_docs WHERE id = :r", int_ref=True)
     st = Store(eng)
     await st.ensure_schema()
     await st.ensure_schema()          # idempotent bootstrap
@@ -80,7 +80,7 @@ async def env():
 
 
 P = "/api/workspace"
-ORDER_SHARE = {"item_type": "orders_file", "item_ref": "file-1", "title": "morning orders.txt"}
+ORDER_SHARE = {"item_type": "link", "item_ref": "file-1", "title": "morning notes"}
 
 
 # ------------------------------------------------------------------------------------------------ permission matrix
@@ -94,7 +94,6 @@ def test_permission_matrix():
         acts = {
             "read": ("Viewer", lambda c, u: c.get(f"{P}/groups/{g}")),
             "thread": ("Analyst", lambda c, u: c.post(f"{P}/groups/{g}/threads", json={"title": "t", "body": "hi"})),
-            "task": ("Admin", lambda c, u: c.post(f"{P}/groups/{g}/tasks", json={"title": "t"})),
             "share": ("Tester", lambda c, u: c.post(f"{P}/groups/{g}/shares", json={**ORDER_SHARE, "item_ref": f"f{next(counter)}"})),
             "audit": ("Admin", lambda c, u: c.get(f"{P}/groups/{g}/audit")),
             "add_member": ("Admin", lambda c, u: c.post(f"{P}/groups/{g}/members", json={"username": "zed", "role": "Viewer"}) if next(counter) % 2 else c.patch(f"{P}/groups/{g}", json={"description": "x"})),
@@ -122,29 +121,16 @@ def test_permission_matrix():
         assert mine.status_code == 201 and mine.json()["my_role"] == "Admin"
         # outsiders: the group does not exist for them, for any verb
         for r in (await e.c("out").get(f"{P}/groups/{g}"), await e.c("out").get(f"{P}/groups/{g}/audit"),
-                  await e.c("out").post(f"{P}/groups/{g}/tasks", json={"title": "t"}), await e.c("out").post(f"{P}/groups/{g}/threads", json={"title": "t"}),
-                  await e.c("out").get(f"{P}/tasks", params={"group_id": g}), await e.c("out").get(f"{P}/activity", params={"group_id": g})):
+                  await e.c("out").post(f"{P}/groups/{g}/threads", json={"title": "t"}),
+                  await e.c("out").get(f"{P}/threads", params={"group_id": g}), await e.c("out").get(f"{P}/activity", params={"group_id": g})):
             assert r.status_code == 404, r.text
         assert all(x["id"] != g for x in (await e.c("out").get(f"{P}/groups")).json()["items"])
         assert any(x["id"] == g for x in (await e.c("root").get(f"{P}/groups")).json()["items"])     # platform admin sees every group
-        assert (await e.c("root").post(f"{P}/groups/{g}/tasks", json={"title": "by platform admin"})).status_code == 201
+        assert (await e.c("root").post(f"{P}/groups/{g}/threads", json={"title": "by platform admin"})).status_code == 201
         assert (await e.c("out").get(f"{P}/audit")).status_code == 403
         assert (await e.c("root").get(f"{P}/audit")).status_code == 200
 
-        # content rules: creator / assignee / Maintainer
-        dan, eve, bob, cat = (USERS[n][0] for n in ("dan", "eve", "bob", "cat"))
-        t = (await e.c("ann").post(f"{P}/groups/{g}/tasks", json={"title": "mine", "assignee_id": cat})).json()
-        assert (await e.c("eve").patch(f"{P}/tasks/{t['id']}", json={"status": "done"})).status_code == 403          # Viewer
-        assert (await e.c("cat").patch(f"{P}/tasks/{t['id']}", json={"status": "doing"})).status_code == 200         # assignee (Tester)
-        t2 = (await e.c("ann").post(f"{P}/groups/{g}/tasks", json={"title": "other"})).json()
-        assert (await e.c("dan").patch(f"{P}/tasks/{t2['id']}", json={"status": "done"})).status_code == 403         # unrelated Analyst
-        assert (await e.c("bob").patch(f"{P}/tasks/{t2['id']}", json={"status": "done"})).status_code == 403         # Maintainer: not an Admin
-        assert (await e.c("cat").patch(f"{P}/tasks/{t['id']}", json={"status": "done"})).status_code == 403          # assignee may not self-complete
-        assert (await e.c("cat").patch(f"{P}/tasks/{t['id']}", json={"title": "renamed"})).status_code == 403         # nor edit it
-        assert (await e.c("ann").patch(f"{P}/tasks/{t2['id']}", json={"status": "done"})).status_code == 200         # Admin
-        assert (await e.c("dan").delete(f"{P}/tasks/{t2['id']}")).status_code == 403
-        assert (await e.c("bob").delete(f"{P}/tasks/{t2['id']}")).status_code == 403
-        assert (await e.c("ann").delete(f"{P}/tasks/{t2['id']}")).status_code == 200
+        dan, cat = USERS["dan"][0], USERS["cat"][0]
         # shares: Tester can change/remove own, not others'; Maintainer anything
         s1 = (await e.c("cat").post(f"{P}/groups/{g}/shares", json={**ORDER_SHARE, "item_ref": "own"})).json()
         s2 = (await e.c("bob").post(f"{P}/groups/{g}/shares", json={**ORDER_SHARE, "item_ref": "bobs"})).json()
@@ -165,10 +151,9 @@ def test_permission_matrix():
         # the last Admin cannot be demoted; leaving hands the group to another member (checked at the end of this block)
         assert (await e.c("ann").delete(f"{P}/groups/{g}/members/{USERS['root'][0]}")).status_code == 200
         assert (await e.c("ann").patch(f"{P}/groups/{g}/members/{USERS['ann'][0]}", json={"role": "Viewer"})).status_code == 409
-        # any member may leave; their open tasks are unassigned
+        # any member may leave
         assert (await e.c("cat").delete(f"{P}/groups/{g}/members/{cat}")).status_code == 200
         assert (await e.c("cat").get(f"{P}/groups/{g}")).status_code == 404
-        assert (await e.c("dan").get(f"{P}/tasks/{t['id']}")).json()["assignee_id"] is None
     run(go())
 
 
@@ -209,29 +194,12 @@ def test_mentions_and_notifications():
         assert (await notes("bob", unread_only=True))["total"] == 1
         assert (await e.c("bob").post(f"{P}/notifications/read", json={"all": True})).json()["unread"] == 0
         assert (await e.c("bob").post(f"{P}/notifications/read", json={})).status_code == 400
-        # assignment (not to yourself), task comments notify creator + assignee, resolve notifies author
-        before = (await notes("cat"))["total"]
-        t = (await e.c("ann").post(f"{P}/groups/{g}/tasks", json={"title": "fix it", "assignee_id": ids["cat"]})).json()
-        self_t = (await e.c("ann").post(f"{P}/groups/{g}/tasks", json={"title": "mine", "assignee_id": ids["ann"]})).json()
-        n = await notes("cat")
-        assert n["total"] == before + 1 and n["items"][0]["kind"] == "assignment" and n["items"][0]["ref_type"] == "task"
-        assert all(x["kind"] != "assignment" for x in (await notes("ann"))["items"])
-        await e.c("cat").post(f"{P}/tasks/{t['id']}/comments", json={"body": "on it"})
-        assert (await notes("ann"))["items"][0]["kind"] == "comment"
-        await e.c("bob").post(f"{P}/tasks/{t['id']}/comments", json={"body": "@cat check"})
-        assert [x["kind"] for x in (await notes("cat"))["items"][:2]] == ["mention", "assignment"]   # mention replaces the assignee comment note
-        assert (await e.c("ann").patch(f"{P}/tasks/{t['id']}", json={"assignee_id": ids["bob"]})).status_code == 200
-        assert (await notes("bob"))["items"][0]["kind"] == "assignment"
-        # demand 4 (2026-11): an Admin may assign anyone; a user outside the group joins it as an Analyst and is notified
-        assert (await e.c("ann").patch(f"{P}/tasks/{t['id']}", json={"assignee_id": USERS["kim"][0]})).status_code == 200
-        assert [x["kind"] for x in (await notes("kim"))["items"][:2]] == ["assignment", "membership"]
-        assert (await e.c("kim").get(f"{P}/groups/{g}")).status_code == 200
-        assert (await e.c("ann").patch(f"{P}/tasks/{t['id']}", json={"assignee_id": 999999})).status_code == 400   # no such user
+        # resolving notifies the author
         await e.c("bob").post(f"{P}/threads/{th['id']}/resolve")
         assert "resolved" in (await notes("dan"))["items"][0]["text"]
         # sharing notifies the other members, not the sharer
         await e.c("cat").post(f"{P}/groups/{g}/shares", json={**ORDER_SHARE, "item_ref": "n1"})
-        assert (await notes("eve"))["items"][0]["kind"] == "share" and (await notes("cat"))["items"][0]["kind"] != "share"
+        assert (await notes("eve"))["items"][0]["kind"] == "share" and all(x["kind"] != "share" for x in (await notes("cat"))["items"])
         # a user removed from the group no longer receives notifications for it
         await e.c("ann").delete(f"{P}/groups/{g}/members/{ids['eve']}")
         top = (await notes("eve"))["items"][0]["id"]
@@ -248,22 +216,18 @@ def test_sharing_visibility_and_no_secrets():
         e = await env()
         g1 = await e.group()
         g2 = await e.group(members={"dan": "Analyst", "ann": "Admin"})
-        # ownership: scenario / run / comparison / config are checked against the owning user
-        await e.sql("INSERT INTO scn_scenarios (id, owner_id, name) VALUES (9001, :o, 'sc-9001') ON CONFLICT DO NOTHING", o=USERS["cat"][0])
-        await e.sql("INSERT INTO scn_runs (id, scenario_id, version, user_id) VALUES ('run-a', 9001, 1, :o), ('run-b', 9001, 1, :o) ON CONFLICT DO NOTHING", o=USERS["cat"][0])
-        await e.sql("INSERT INTO hub_configs (id, user_id, hub_name) VALUES (9001, :o, 'h') ON CONFLICT DO NOTHING", o=USERS["cat"][0])
-        sc = {"item_type": "scenario", "item_ref": "9001", "title": "Order flow", "permission": "comment"}
+        # ownership: a registered object type is checked against its owner (here "doc", see env())
+        await e.sql("INSERT INTO demo_docs (id, owner_id) VALUES (9001, :o), (9002, :o) ON CONFLICT DO NOTHING", o=USERS["cat"][0])
+        sc = {"item_type": "doc", "item_ref": "9001", "title": "Order flow", "permission": "comment"}
         assert (await e.c("bob").post(f"{P}/groups/{g1}/shares", json=sc)).status_code == 403          # Maintainer, but not the owner
         r = await e.c("cat").post(f"{P}/groups/{g1}/shares", json=sc)
         assert r.status_code == 201 and r.json()["permission"] == "comment"
         assert (await e.c("cat").post(f"{P}/groups/{g1}/shares", json=sc)).status_code == 409          # already shared
         assert (await e.c("cat").post(f"{P}/groups/{g1}/shares", json={**sc, "item_ref": "424242"})).status_code == 404
-        assert (await e.c("cat").post(f"{P}/groups/{g1}/shares", json={"item_type": "run", "item_ref": "run-a", "title": "run A", "permission": "view"})).status_code == 201
-        assert (await e.c("cat").post(f"{P}/groups/{g1}/shares", json={"item_type": "comparison", "item_ref": "run-a,run-b", "title": "A vs B", "permission": "view"})).status_code == 201
-        assert (await e.c("cat").post(f"{P}/groups/{g1}/shares", json={"item_type": "comparison", "item_ref": "run-a", "title": "x"})).status_code == 400
-        assert (await e.c("bob").post(f"{P}/groups/{g1}/shares", json={"item_type": "config", "item_ref": "9001", "title": "hub cfg"})).status_code == 403
-        assert (await e.c("cat").post(f"{P}/groups/{g1}/shares", json={"item_type": "config", "item_ref": "9001", "title": "hub cfg", "permission": "view"})).status_code == 201
-        assert (await e.c("root").post(f"{P}/groups/{g1}/shares", json={"item_type": "scenario", "item_ref": "9001", "title": "again"})).status_code == 409
+        assert (await e.c("cat").post(f"{P}/groups/{g1}/shares", json={**sc, "item_ref": "9002", "title": "doc 2"})).status_code == 201
+        assert (await e.c("cat").post(f"{P}/groups/{g1}/shares", json={**ORDER_SHARE, "item_ref": "l1"})).status_code == 201
+        assert (await e.c("bob").post(f"{P}/groups/{g1}/shares", json={**ORDER_SHARE, "item_ref": "l2"})).status_code == 201   # links: nothing to own
+        assert (await e.c("root").post(f"{P}/groups/{g1}/shares", json={"item_type": "doc", "item_ref": "9001", "title": "again"})).status_code == 409
         # only a snapshot of type/ref/title/permission is ever stored: secrets in the body are refused, not kept
         for extra in ({"password": "hunter2"}, {"credentials": {"u": "x"}}, {"content": "all my orders"}):
             assert (await e.c("cat").post(f"{P}/groups/{g1}/shares", json={**ORDER_SHARE, "item_ref": "z", **extra})).status_code == 422
@@ -282,9 +246,9 @@ def test_sharing_visibility_and_no_secrets():
         eve_all = (await e.c("eve").get(f"{P}/shares", params={"limit": 200})).json()      # eve is in g1 but not g2
         assert g1 in {x["group_id"] for x in eve_all["items"]} and g2 not in {x["group_id"] for x in eve_all["items"]}
         assert (await e.c("eve").get(f"{P}/shares", params={"group_id": g2})).status_code == 404
-        assert [x["item_type"] for x in (await e.c("eve").get(f"{P}/shares", params={"item_type": "run"})).json()["items"]] == ["run"]
+        assert {x["item_type"] for x in (await e.c("eve").get(f"{P}/shares", params={"item_type": "doc"})).json()["items"]} == {"doc"}
         # unsharing removes it from view
-        sid = rows["items"][0]["id"]
+        sid = next(x["id"] for x in rows["items"] if x["shared_by_name"] == "cat")
         assert (await e.c("cat").delete(f"{P}/shares/{sid}")).status_code == 200
         assert (await e.c("eve").get(f"{P}/shares", params={"group_id": g1})).json()["total"] == 3
         # activity feed is group-scoped too
@@ -302,8 +266,6 @@ def test_audit_rows_and_immutability():
         th = (await e.c("dan").post(f"{P}/groups/{g}/threads", json={"title": "a", "body": "hello @bob"})).json()
         await e.c("dan").post(f"{P}/threads/{th['id']}/resolve")
         await e.c("dan").post(f"{P}/threads/{th['id']}/reopen")
-        t = (await e.c("ann").post(f"{P}/groups/{g}/tasks", json={"title": "t", "assignee_id": USERS["cat"][0], "evidence": [{"type": "time_range", "ref": "run-1", "t_from_s": 0, "t_to_s": 5}]})).json()
-        await e.c("ann").patch(f"{P}/tasks/{t['id']}", json={"status": "doing", "priority": "urgent"})
         sh = (await e.c("cat").post(f"{P}/groups/{g}/shares", json=ORDER_SHARE)).json()
         await e.c("cat").patch(f"{P}/shares/{sh['id']}", json={"permission": "edit"})
         await e.c("ann").patch(f"{P}/groups/{g}", json={"description": "new"})
@@ -311,21 +273,19 @@ def test_audit_rows_and_immutability():
         await e.c("ann").patch(f"{P}/groups/{g}/members/{USERS['zed'][0]}", json={"role": "Tester"})
         await e.c("ann").delete(f"{P}/groups/{g}/members/{USERS['zed'][0]}")
         await e.c("cat").delete(f"{P}/shares/{sh['id']}")
-        await e.c("ann").delete(f"{P}/tasks/{t['id']}")
         # refused attempts leave no row
         n_before = len(await e.sql("SELECT 1 FROM ws_audit WHERE group_id = :g", g=g))
-        assert (await e.c("eve").post(f"{P}/groups/{g}/tasks", json={"title": "no"})).status_code == 403
-        assert (await e.c("eve").post(f"{P}/groups/{g}/tasks", json={"title": ""})).status_code == 422
+        assert (await e.c("eve").post(f"{P}/groups/{g}/threads", json={"title": "no"})).status_code == 403
+        assert (await e.c("dan").post(f"{P}/groups/{g}/threads", json={"title": ""})).status_code == 422
         assert len(await e.sql("SELECT 1 FROM ws_audit WHERE group_id = :g", g=g)) == n_before
 
         rows = (await e.c("ann").get(f"{P}/groups/{g}/audit", params={"limit": 200})).json()["items"]
         actions = [r["action"] for r in rows][::-1]
-        assert actions == ["group.create", "thread.create", "comment.create", "thread.resolved", "thread.reopen", "task.create", "task.update", "share.create",
-                           "share.update", "group.update", "member.add", "member.role", "member.remove", "share.delete", "task.delete"]
+        assert actions == ["group.create", "thread.create", "comment.create", "thread.resolved", "thread.reopen", "share.create",
+                           "share.update", "group.update", "member.add", "member.role", "member.remove", "share.delete"]
         by = {r["action"]: r for r in rows}
         assert by["thread.create"]["actor_name"] == "dan" and by["thread.create"]["actor_id"] == dan and by["thread.create"]["at"]
         assert by["comment.create"]["detail"]["mentions"] == ["bob"] and "hello" not in str(by["comment.create"]["detail"])    # no bodies in the log
-        assert by["task.update"]["detail"]["status"] == {"from": "todo", "to": "doing"}
         assert by["member.role"]["detail"] == {"username": "zed", "from": "Viewer", "to": "Tester"}
         assert by["group.create"]["actor_name"] == "root" and by["share.update"]["actor_name"] == "cat"
         # filter by prefix; platform audit sees everything; non-admins see nothing
@@ -341,7 +301,6 @@ def test_audit_rows_and_immutability():
         assert len(await e.sql("SELECT 1 FROM ws_audit WHERE group_id = :g", g=g)) == total + 1
         assert (await e.c("root").get(f"{P}/audit", params={"limit": 1})).json()["items"][0]["action"] == "group.delete"
         assert (await e.c("ann").get(f"{P}/groups/{g}")).status_code == 404
-        assert (await e.sql("SELECT 1 FROM ws_tasks WHERE group_id = :g", g=g)) == []
     run(go())
 
 
@@ -352,20 +311,9 @@ def test_input_limits_and_validation():
         g = await e.group()
         ann, dan = e.c("ann"), e.c("dan")
         bad = [
-            (ann.post(f"{P}/groups/{g}/tasks", json={"title": "x" * 201})),
-            (ann.post(f"{P}/groups/{g}/tasks", json={"title": "x", "description": "d" * 5001})),
-            (ann.post(f"{P}/groups/{g}/tasks", json={"title": "x", "priority": "critical"})),
-            (ann.post(f"{P}/groups/{g}/tasks", json={"title": "x", "status": "waiting"})),
-            (ann.post(f"{P}/groups/{g}/tasks", json={"title": "x", "due_date": "tomorrow"})),
-            (ann.post(f"{P}/groups/{g}/tasks", json={"title": "x", "unknown": 1})),
-            (ann.post(f"{P}/groups/{g}/tasks", json={"title": "x", "evidence": [{"type": "run", "ref": "r"}] * 11})),
-            (ann.post(f"{P}/groups/{g}/tasks", json={"title": "x", "evidence": [{"type": "time_range", "ref": "r", "t_from_s": 9, "t_to_s": 1}]})),
-            (ann.post(f"{P}/groups/{g}/tasks", json={"title": "x", "evidence": [{"type": "time_range", "ref": "r"}]})),
-            (ann.post(f"{P}/groups/{g}/tasks", json={"title": "x", "evidence": [{"type": "run", "ref": "bad ref!"}]})),
-            (ann.post(f"{P}/groups/{g}/tasks", json={"title": "x", "evidence": [{"type": "run", "ref": "r", "t_from_s": 1, "t_to_s": 2}]})),
             (dan.post(f"{P}/groups/{g}/threads", json={"title": "x" * 201})),
             (dan.post(f"{P}/groups/{g}/threads", json={"title": "x", "body": "b" * 4001})),
-            (dan.post(f"{P}/groups/{g}/threads", json={"title": "x", "target_type": "run"})),                       # needs a ref
+            (dan.post(f"{P}/groups/{g}/threads", json={"title": "x", "target_type": "doc"})),                       # needs a ref
             (dan.post(f"{P}/groups/{g}/threads", json={"title": "x", "target_type": "time_range", "target_ref": "r", "t_from_s": 5, "t_to_s": 1})),
             (dan.post(f"{P}/groups/{g}/threads", json={"title": "x", "target_type": "time_range", "target_ref": "r", "t_from_s": -1, "t_to_s": 1})),
             (dan.post(f"{P}/groups/{g}/threads", json={"title": "x", "target_type": "time_range", "target_ref": "r", "t_from_s": 0, "t_to_s": 1e12})),
@@ -382,7 +330,7 @@ def test_input_limits_and_validation():
             (e.c("root").post(f"{P}/groups", json={"name": "n" * 81})),
             (e.c("root").post(f"{P}/groups", json={"name": "okname", "description": "d" * 1001})),
             (e.c("root").post(f"{P}/groups", json={"name": "okname", "members": [{"username": "u%d" % i} for i in range(101)]})),
-            (dan.get(f"{P}/tasks", params={"limit": 1000})), (dan.get(f"{P}/tasks", params={"limit": 0})), (dan.get(f"{P}/tasks", params={"offset": -1})),
+            (dan.get(f"{P}/threads", params={"limit": 1000})), (dan.get(f"{P}/threads", params={"limit": 0})), (dan.get(f"{P}/threads", params={"offset": -1})),
             (dan.get(f"{P}/threads", params={"status": "weird"})), (dan.get(f"{P}/notifications", params={"limit": 201})),
             (dan.post(f"{P}/notifications/read", json={"ids": list(range(201))})),
         ]
@@ -401,83 +349,10 @@ def test_input_limits_and_validation():
         assert (await ann.post(f"{P}/groups/{g}/members", json={"username": "nobody-here", "role": "Viewer"})).status_code == 404
         assert (await ann.post(f"{P}/groups/{g}/members", json={"username": "BOB", "role": "Viewer"})).status_code == 409
         assert (await dan.get(f"{P}/threads/999999")).status_code == 404
-        assert (await ann.patch(f"{P}/tasks/999999", json={"title": "x"})).status_code == 404
-        # patch semantics: explicit null clears the due date / assignee; null on a required field is refused
-        t = (await ann.post(f"{P}/groups/{g}/tasks", json={"title": "p", "due_date": "2030-01-02", "assignee_id": USERS["cat"][0]})).json()
-        assert t["due_date"] == "2030-01-02"
-        r = (await ann.patch(f"{P}/tasks/{t['id']}", json={"due_date": None, "assignee_id": None})).json()
-        assert r["due_date"] is None and r["assignee_id"] is None and r["assignee_name"] is None
-        assert (await ann.patch(f"{P}/tasks/{t['id']}", json={"status": None})).status_code == 422
-        # pagination envelope, filters and ordering
-        for i, (p, s) in enumerate([("low", "todo"), ("urgent", "doing"), ("high", "done")]):
-            await ann.post(f"{P}/groups/{g}/tasks", json={"title": f"flt{i}", "priority": p, "status": s, "assignee_id": USERS["bob"][0]})
-        page = (await dan.get(f"{P}/tasks", params={"group_id": g, "assignee_id": USERS["bob"][0], "limit": 2})).json()
-        assert page["total"] == 3 and len(page["items"]) == 2 and [x["priority"] for x in page["items"]] == ["urgent", "high"] and page["limit"] == 2
-        assert (await dan.get(f"{P}/tasks", params={"group_id": g, "assignee_id": USERS["bob"][0], "limit": 2, "offset": 2})).json()["items"][0]["priority"] == "low"
-        assert [x["title"] for x in (await dan.get(f"{P}/tasks", params={"group_id": g, "priority": "urgent", "status": "doing"})).json()["items"]] == ["flt1"]
-        assert (await dan.get(f"{P}/tasks", params={"group_id": g, "unassigned": "true"})).json()["total"] >= 1
-        assert (await dan.get(f"{P}/tasks", params={"group_id": g, "q": "flt%"})).json()["total"] == 0              # LIKE wildcards are escaped
         # username search: any signed-in user
         assert (await ann.get(f"{P}/users", params={"q": "ze"})).json()["items"][0]["username"] == "zed"
         assert (await dan.get(f"{P}/users")).status_code == 200
         ov = (await dan.get(f"{P}/overview")).json()
-        assert ov["groups"] >= 1 and "todo" in ov["tasks_by_status"]
+        assert ov["groups"] >= 1 and "open_threads" in ov and "tasks_by_status" not in ov
         assert (await dan.get(f"{P}/status")).json()["can_create_groups"] is True
-    run(go())
-
-
-
-# ------------------------------------------------------------------------------------------------ assign -> submit -> review
-def test_task_assign_submit_review_flow():
-    async def go():
-        e = await env()
-        g = await e.group()
-        ann, cat, dan, bob = (USERS[n][0] for n in ("ann", "cat", "dan", "bob"))
-        # only an Admin hands out tasks (to users or other admins)
-        for who in ("eve", "dan", "cat", "bob"):
-            assert (await e.c(who).post(f"{P}/groups/{g}/tasks", json={"title": "x", "assignee_id": cat})).status_code == 403, who
-        t = (await e.c("ann").post(f"{P}/groups/{g}/tasks", json={"title": "check run", "assignee_id": cat})).json()
-        k = t["id"]
-        # a non-assignee cannot hand in the result; the assignee can start, then submit with evidence
-        assert (await e.c("dan").post(f"{P}/tasks/{k}/submit", json={"note": "mine"})).status_code == 403
-        assert (await e.c("cat").patch(f"{P}/tasks/{k}", json={"status": "doing"})).status_code == 200
-        assert (await e.c("cat").post(f"{P}/tasks/{k}/submit", json={"note": ""})).status_code == 422
-        r = await e.c("cat").post(f"{P}/tasks/{k}/submit", json={"note": "p99 is 4 ms, see run", "evidence": [{"type": "run", "ref": "run-9", "label": "baseline"}]})
-        assert r.status_code == 200 and r.json()["status"] == "review" and r.json()["result_note"].startswith("p99")
-        assert r.json()["evidence"][-1]["ref"] == "run-9" and r.json()["evidence"][-1]["by"] == "cat"
-        # while in review the assignee can no longer move it; only the Admin decides
-        assert (await e.c("cat").patch(f"{P}/tasks/{k}", json={"status": "doing"})).status_code == 409
-        assert (await e.c("bob").post(f"{P}/tasks/{k}/review", json={"decision": "approve"})).status_code == 403
-        assert (await e.c("ann").post(f"{P}/tasks/{k}/review", json={"decision": "changes", "note": "add the compare"})).json()["status"] == "doing"
-        assert (await e.c("ann").post(f"{P}/tasks/{k}/review", json={"decision": "approve"})).status_code == 409        # nothing submitted now
-        await e.c("cat").post(f"{P}/tasks/{k}/submit", json={"note": "compare added"})
-        d = (await e.c("ann").post(f"{P}/tasks/{k}/review", json={"decision": "approve", "note": "good"})).json()
-        assert d["status"] == "done" and d["reviewed_by_name"] == "ann"
-        assert (await e.c("cat").post(f"{P}/tasks/{k}/submit", json={"note": "again"})).status_code == 409
-        got = (await e.c("cat").get(f"{P}/tasks/{k}")).json()
-        assert [c["body"].split(":")[0] for c in got["comments"]["items"]] == ["Result submitted", "Changes requested", "Result submitted", "Approved"]
-        # the assignee was told about the decisions, the Admin about the submissions
-        kinds = [n["text"] for n in (await e.c("cat").get(f"{P}/notifications")).json()["items"]]
-        assert any("asked for changes" in x for x in kinds) and any("approved" in x for x in kinds)
-        assert any("submitted a result" in n["text"] for n in (await e.c("ann").get(f"{P}/notifications")).json()["items"])
-    run(go())
-
-
-def test_admin_cannot_review_own_result_when_another_admin_exists():
-    async def go():
-        e = await env()
-        g = await e.group()
-        ann = USERS["ann"][0]
-        # ann (Admin) makes a task for herself and submits; a second Admin exists (bob promoted) -> bob must review
-        t = (await e.c("ann").post(f"{P}/groups/{g}/tasks", json={"title": "self", "assignee_id": ann})).json()
-        await e.c("ann").post(f"{P}/tasks/{t['id']}/submit", json={"note": "done"})
-        assert (await e.c("ann").patch(f"{P}/groups/{g}/members/{USERS['bob'][0]}", json={"role": "Admin"})).status_code == 200
-        assert (await e.c("ann").post(f"{P}/tasks/{t['id']}/review", json={"decision": "approve"})).status_code == 403
-        assert (await e.c("bob").post(f"{P}/tasks/{t['id']}/review", json={"decision": "approve"})).json()["status"] == "done"
-        # a sole Admin can still approve their own (nobody else could)
-        g2 = await e.group()
-        await e.sql("DELETE FROM ws_members WHERE group_id = :g AND role = 'Admin' AND user_id <> :u", g=g2, u=ann)     # ann is the only Admin left
-        t2 = (await e.c("ann").post(f"{P}/groups/{g2}/tasks", json={"title": "solo", "assignee_id": ann})).json()
-        await e.c("ann").post(f"{P}/tasks/{t2['id']}/submit", json={"note": "ok"})
-        assert (await e.c("ann").post(f"{P}/tasks/{t2['id']}/review", json={"decision": "approve"})).status_code == 200
     run(go())

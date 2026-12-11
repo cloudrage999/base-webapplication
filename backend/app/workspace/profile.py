@@ -53,7 +53,6 @@ async def _stats(s, c, uid: int) -> dict:
     return {
         "groups": await s.scalar(c, "SELECT COUNT(*) FROM ws_members WHERE user_id = :u", u=uid),
         "items_shared": await s.scalar(c, "SELECT COUNT(*) FROM ws_items WHERE created_by = :u", u=uid),
-        "open_tasks": await s.scalar(c, "SELECT COUNT(*) FROM ws_tasks WHERE assignee_id = :u AND status <> 'done'", u=uid),
         "chat_messages": await s.scalar(c, "SELECT COUNT(*) FROM ws_chat WHERE author_id = :u", u=uid),
     }
 

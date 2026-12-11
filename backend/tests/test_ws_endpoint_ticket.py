@@ -13,7 +13,6 @@ from starlette.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 import main as M
 import auth
-import ws_ticket
 
 
 class _SyncAsyncRedis:

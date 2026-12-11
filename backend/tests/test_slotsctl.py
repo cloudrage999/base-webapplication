@@ -96,7 +96,3 @@ def test_sync_command_rewrites_a_copy(tmp_path, monkeypatch, capsys):
     assert "backend slots: 6 (" in capsys.readouterr().out                           # idempotent
 
 
-def test_monitoring_capacity_rule_matches_slotsctl():
-    import capacity
-    for cores, ram in ((2, 8192), (4, 16384), (8, 32768), (16, 16384), (16, 64000), (64, 512000)):
-        assert capacity.recommend(cores, ram) == sc.recommend(cores, ram)

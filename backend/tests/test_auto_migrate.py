@@ -1,14 +1,6 @@
 import asyncio, os, sys
-import pytest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "app"))
 import auto_migrate as am
-
-
-@pytest.fixture(autouse=True)
-def _no_db(monkeypatch):
-    async def fine():
-        return True
-    monkeypatch.setattr(am, "ensure_columns", fine)
 
 
 def test_disabled(monkeypatch):

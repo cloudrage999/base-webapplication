@@ -18,7 +18,7 @@ _SCHEMA = os.path.join(os.path.dirname(__file__), "schema.sql")
 ROLES = ["Viewer", "Analyst", "Tester", "Maintainer", "Admin"]
 RANK = {r: i for i, r in enumerate(ROLES)}
 # minimum role per capability (platform admins count as Admin everywhere)
-NEED = {"read": "Viewer", "comment": "Analyst", "task": "Analyst", "share": "Tester", "manage": "Maintainer", "admin": "Admin"}
+NEED = {"read": "Viewer", "comment": "Analyst", "share": "Tester", "manage": "Maintainer", "admin": "Admin"}
 
 MENTION_RE = re.compile(r"(?<![\w@])@([A-Za-z0-9_.\-]{1,50})")
 MAX_MENTIONS = 20

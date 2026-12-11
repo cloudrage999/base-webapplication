@@ -155,17 +155,6 @@ def test_nginx_conf_has_no_http_level_keepalive_timeout():
     assert not hits, f"http-level keepalive_timeout at nginx.conf line(s) {hits}"
 
 
-def test_kafka_api_version_stays_within_redpanda_22_3():
-    """kafka-python picks Metadata v8 for api_version (2,8): Redpanda v22.3 only serves <= v7 and drops the
-    connection. Both kafka-python producers must use the configurable, conservative level."""
-    import pathlib, re
-    app = pathlib.Path(__file__).resolve().parents[1] / "app"
-    for name in ("kafka_manager.py", "kafka_archiver.py"):
-        src = (app / name).read_text()
-        assert not re.search(r"api_version=\(2,\s*[2-9]", src), f"{name} hardcodes a Kafka api_version above 2.1"
-        assert "api_version=" in src and "kafka_api_version()" in src
-    from kafka.protocol.broker_api_versions import BROKER_API_VERSIONS
-    assert BROKER_API_VERSIONS[(2, 1)][3][1] <= 7      # Metadata
 
 
 def test_nginx_allows_large_bulk_send_bodies():
@@ -179,7 +168,7 @@ def test_nginx_allows_large_bulk_send_bodies():
 
 
 def test_grafana_edge_addresses_match_nginx_and_grafana():
-    import re, yaml, pathlib
+    import yaml, pathlib
     d = pathlib.Path(__file__).resolve().parents[2] / "docker"
     comp = yaml.safe_load((d / "docker-compose.yml").read_text())
     g = comp["services"]["grafana"]["networks"]["grafana-edge"]["ipv4_address"]
@@ -191,33 +180,8 @@ def test_grafana_edge_addresses_match_nginx_and_grafana():
     assert env["GF_AUTH_PROXY_WHITELIST"] == n
 
 
-def test_dashboard_status_uses_infra_helper_not_public_health():
-    import pathlib
-    src = (pathlib.Path(__file__).resolve().parents[1] / "app" / "routers" / "dashboard.py").read_text()   # split out of main.py
-    seg = src[src.index("async def dashboard_status"):]
-    assert ("await _infra_status()" in seg or "await _infra_status_shared()" in seg) and "await health()" not in seg
 
 
-def test_dashboard_infra_checks_are_shared_between_polls(monkeypatch):
-    """Every user's Dashboard poll used to run its own Redis ping + Postgres SELECT 1; one result is shared briefly."""
-    import asyncio, os, sys
-    sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "app"))
-    os.environ.setdefault("ENVIRONMENT", "development")
-    import main  # noqa: F401  (the app, as in production)
-    from routers import dashboard as M   # the dashboard endpoints were split out of main.py
-    calls = []
-    async def fake():
-        calls.append(1); await asyncio.sleep(0.01)
-        return {"database": "connected", "database_latency_ms": 1.0, "redis": "connected", "redis_latency_ms": 0.1, "kafka": "connected"}
-    monkeypatch.setattr(M, "_infra_status", fake)
-    M._INFRA_CACHE.update(t=0.0, v=None, task=None)
-
-    async def run():
-        await asyncio.gather(*[M._infra_status_shared() for _ in range(20)])   # 20 users polling at once
-        await M._infra_status_shared()
-    asyncio.run(run())
-    assert len(calls) == 1
-    M._INFRA_CACHE.update(t=0.0, v=None, task=None)
 
 
 def test_hubd_wiring_is_consistent():

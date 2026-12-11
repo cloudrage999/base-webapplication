@@ -83,11 +83,11 @@ async def on_user_deleted(user_id: int) -> None:
 
 
 async def retire_user_groups(c) -> dict:
-    """Remove the automatic "<user> team" groups of older versions.  Empty ones (no chat, tasks, threads, shares) are deleted; one that
+    """Remove the automatic "<user> team" groups of older versions.  Empty ones (no chat, threads, shares) are deleted; one that
     holds real work is kept but turned into an ordinary group, so its members can leave it and an Admin can delete it."""
     rows = (await c.execute(text("""
         SELECT g.id,
-               (SELECT COUNT(*) FROM ws_chat x WHERE x.channel = 'g:' || g.id) + (SELECT COUNT(*) FROM ws_tasks t WHERE t.group_id = g.id)
+               (SELECT COUNT(*) FROM ws_chat x WHERE x.channel = 'g:' || g.id)
              + (SELECT COUNT(*) FROM ws_threads h WHERE h.group_id = g.id) + (SELECT COUNT(*) FROM ws_shares s WHERE s.group_id = g.id) AS n
         FROM ws_groups g WHERE g.kind = 'user'"""))).all()
     gone = kept = 0

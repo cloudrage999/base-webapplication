@@ -3,7 +3,6 @@ GET on a POST-only route => 405 and never reaches the handler."""
 import os, sys, asyncio, re
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "app"))
 os.environ.setdefault("ENVIRONMENT", "development")
-import pytest
 import httpx
 
 PUBLIC = {"/api/auth/login", "/api/auth/login-state", "/api/auth/captcha-config", "/api/auth/captcha", "/api/auth/device-login",
@@ -27,7 +26,7 @@ def _routes():
 def test_every_api_route_requires_auth():
     import main
     routes = _routes()
-    assert len(routes) > 150
+    assert len(routes) > 100
     async def go():
         bad = []
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=main.app), base_url="http://t") as c:

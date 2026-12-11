@@ -1,11 +1,11 @@
-"""Team library: groups share REAL content with each other (not just a pointer):
+"""Team library: groups share REAL content with each other (not just a pointer). Kinds of the base:
 
-    orders_file  a generated / loaded message file (any text file, gzip-compressed at rest)
-    scenario     a scenario export (the same JSON the Scenarios tab exports)
-    hub_config   hub address, ports, usernames   -- NEVER passwords
-    db_config    database host/port/service/user -- NEVER passwords
-    note         free text / checklist
-    file         any other small file (report, CSV)
+    note    free text / checklist (JSON)
+    json    any JSON document, e.g. an export of one of the app's objects
+    file    any file (gzip-compressed at rest)
+    report  a report file (HTML, PDF, CSV ...)
+
+A product adds its own kinds at import time with register_kind("scenario", "scenario", json=True).
 
 Credentials are never stored: every key that looks like a secret is stripped on the server, and an importing user types
 their own passwords.  Limits protect the database: WS_ITEM_MAX_MB per item (default 64), WS_GROUP_QUOTA_MB per group
@@ -19,7 +19,7 @@ import io
 import os
 import re
 import time
-from typing import Any, Dict, Literal, Optional
+from typing import Any, Dict, Optional
 
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import StreamingResponse
@@ -31,7 +31,23 @@ from . import chat as _chat
 from . import quota as _uq
 from .store import RANK, Store, WsError, disposition, js
 
-Kind = Literal["orders_file", "scenario", "hub_config", "db_config", "note", "file", "db_diff_report"]
+# kind -> (label shown in notices, stored as JSON payload?)
+KINDS: Dict[str, tuple] = {"note": ("note", True), "json": ("JSON document", True), "file": ("file", False), "report": ("report", False)}
+_KIND_RE = re.compile(r"^[a-z][a-z0-9_]{1,19}$")
+
+
+def register_kind(kind: str, label: str, json: bool = False) -> None:
+    if not _KIND_RE.match(kind):
+        raise ValueError(f"bad library kind {kind!r}")
+    KINDS[kind] = (label, json)
+
+
+def _check_kind(kind: str, json: bool) -> str:
+    k = KINDS.get(kind)
+    if not k or k[1] != json:
+        want = sorted(n for n, v in KINDS.items() if v[1] == json)
+        raise WsError(400, f"kind must be one of: {', '.join(want)}")
+    return kind
 _ENV_ITEM_MB = int(os.getenv("WS_ITEM_MAX_MB", "64"))
 
 
@@ -70,7 +86,7 @@ def _rate(uid: int) -> None:
 
 class ItemIn(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
-    kind: Literal["scenario", "hub_config", "db_config", "note", "db_diff_report"]
+    kind: str = Field(min_length=2, max_length=20)
     title: str = Field(min_length=1, max_length=200)
     description: str = Field("", max_length=2000)
     payload: Dict[str, Any]
@@ -87,7 +103,7 @@ async def _quota(s: Store, c, gid: int, adding: int) -> None:
 
 async def _done(s: Store, c, user, ctx, gid: int, row: dict, verb: str):
     members = [r["user_id"] for r in await s.all(c, "SELECT user_id FROM ws_members WHERE group_id = :g", g=gid)]
-    label = {"orders_file": "orders file", "hub_config": "hub config", "db_config": "DB config", "db_diff_report": "database comparison report"}.get(row["kind"], row["kind"].replace("_", " "))
+    label = KINDS.get(row["kind"], (row["kind"].replace("_", " "),))[0]
     await s.notify(c, user, members, "share", gid, "item", row["id"], f"{user['username']} shared {label} \"{row['title']}\" in {ctx['group']['name']}")
     await s.audit(c, user, "item.create", gid, "item", row["id"], {"kind": row["kind"], "size": row["size_bytes"], "sha256": row["sha256"]})
     await s.activity(c, user, gid, "shared", "item", row["id"], f"{user['username']} shared {label} \"{row['title']}\"")
@@ -101,7 +117,7 @@ async def _done(s: Store, c, user, ctx, gid: int, row: dict, verb: str):
 
 
 @router.get("/groups/{gid}/items")
-async def list_items(gid: int, kind: Optional[Kind] = None, q: str = Query("", max_length=60), limit: int = Query(50, ge=1, le=200), offset: int = Query(0, ge=0, le=100000), user=Depends(get_current_user)):
+async def list_items(gid: int, kind: Optional[str] = Query(None, max_length=20), q: str = Query("", max_length=60), limit: int = Query(50, ge=1, le=200), offset: int = Query(0, ge=0, le=100000), user=Depends(get_current_user)):
     s = _api.S()
     async with s.engine.connect() as c:
         await s.group_ctx(c, user, gid, "read")
@@ -120,8 +136,7 @@ async def create_item(gid: int, body: ItemIn, user=Depends(get_current_user)):
     raw = js(clean).encode()
     if len(raw) > MAX_JSON:
         raise WsError(413, "Too large for a JSON share (2 MB); share it as a file instead")
-    if body.kind in ("hub_config", "db_config") and not isinstance(clean, dict):
-        raise WsError(400, "Invalid configuration")
+    _check_kind(body.kind, json=True)
     _rate(user["user_id"])
     async with s.tx() as c:
         ctx = await s.group_ctx(c, user, gid, "share")
@@ -136,9 +151,10 @@ async def create_item(gid: int, body: ItemIn, user=Depends(get_current_user)):
 
 
 @router.post("/groups/{gid}/items/upload", status_code=201)
-async def upload_item(gid: int, request: Request, kind: Literal["orders_file", "file", "scenario"] = "orders_file", title: str = Query(..., min_length=1, max_length=200),
+async def upload_item(gid: int, request: Request, kind: str = Query("file", max_length=20), title: str = Query(..., min_length=1, max_length=200),
                       filename: str = Query("", max_length=200), description: str = Query("", max_length=2000), user=Depends(get_current_user)):
     """Raw request body = the file.  Streamed and gzip-compressed on the fly; refused beyond WS_ITEM_MAX_MB."""
+    _check_kind(kind, json=False)
     s = _api.S()
     async with s.engine.connect() as c:
         await s.group_ctx(c, user, gid, "share")
@@ -151,7 +167,7 @@ async def upload_item(gid: int, request: Request, kind: Literal["orders_file", "
     async for chunk in request.stream():
         size += len(chunk)
         if size > max_item:
-            raise WsError(413, f"File is larger than {max_item // 2**20} MB. Split it, or share the generator settings instead.")
+            raise WsError(413, f"File is larger than {max_item // 2**20} MB.")
         h.update(chunk)
         lines += chunk.count(b"\n")
         await asyncio.to_thread(gz.write, chunk)     # compression releases the GIL; the event loop keeps serving other requests
