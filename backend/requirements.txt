@@ -1,6 +1,6 @@
 # backend/requirements.txt -- re-pinned 2026-10 after `pip-audit` reported 44 known
 # vulnerabilities in the previous pins (fastapi/starlette, python-multipart, cryptography,
-# python-jose, python-dotenv, kafka-python ...). `pip-audit -r requirements.txt` is clean as
+# python-jose, python-dotenv ...). `pip-audit -r requirements.txt` is clean as
 # of this change and runs in CI. The full backend test suite (58 tests, incl. the Redis
 # integration tests) passes on exactly these versions, and the app boots and serves
 # login/health/metrics against real Redis + Postgres.
@@ -22,8 +22,7 @@ greenlet==3.5.6          # required by SQLAlchemy asyncio since 2.1 (not install
 asyncpg==0.32.0
 redis==8.1.0
 hiredis==3.5.0   # redis 8.x uses hiredis (C reply parser) only from 3.2; 3.0.0 was silently ignored
-oracledb==2.4.1
-numpy==1.26.4
+numpy==1.26.4            # the image captcha (captcha_image.py)
 
 # --- security ---
 bcrypt==4.0.1
@@ -35,9 +34,6 @@ python-dotenv==1.2.4
 pydantic==2.13.5
 pydantic-settings==2.15.0
 
-# --- messaging ---
-confluent-kafka==2.6.1       # archiver child process (librdkafka)
-kafka-python==2.3.2          # admin/consumer calls + in-process fallback producer
 
 # --- observability ---
 prometheus-client==0.21.1

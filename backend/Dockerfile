@@ -57,7 +57,7 @@ RUN set -e; \
         fi; \
         printf 'Acquire::http::Timeout "15";\nAcquire::https::Timeout "15";\nAcquire::Retries "2";\n' > /etc/apt/apt.conf.d/99fast-fail; \
         apt-get update \
-        && apt-get install -y --no-install-recommends ca-certificates curl libaio1 unzip \
+        && apt-get install -y --no-install-recommends ca-certificates curl \
         || { echo "HINT: apt cannot reach its mirror from inside the build. Run: python3 docker/fetch-debs.py (the host downloads the packages), or set APT_MIRROR, then rebuild." >&2; exit 1; }; \
     fi; \
     rm -rf /var/lib/apt/lists/* /tmp/debs
@@ -68,47 +68,6 @@ SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 COPY --from=ca / /tmp/extra-ca/
 RUN for f in /tmp/extra-ca/*.crt /tmp/extra-ca/*.pem; do [ -f "$f" ] && { cat "$f"; echo; } >> /etc/ssl/certs/ca-certificates.crt; done; rm -rf /tmp/extra-ca; true
 ENV SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt PIP_CERT=/etc/ssl/certs/ca-certificates.crt REQUESTS_CA_BUNDLE=/etc/ssl/certs/ca-certificates.crt
-
-# ── Oracle Instant Client (Basic Light) ─────────────────────────────────────
-# Required because Oracle 11.2 only speaks the pre-12.1 wire protocol, which
-# python-oracledb's default Thin mode does not support -- Thick mode loads
-# these real Oracle client libraries instead.
-# HARDENING (2026-10): the download used `curl -k` (TLS verification OFF) and no checksum, so
-# the image build trusted whatever answered. Verification is now on (-fsSL), and the build
-# can pin the exact file:  docker build --build-arg ORACLE_IC_SHA256=<sha256> ...
-# (get it once with `sha256sum instantclient-basiclite-linuxx64.zip` on the online machine).
-# Behind a TLS-inspecting corporate proxy add its CA to the build host instead of disabling checks.
-# VERSION MATTERS (python-oracledb docs): a 19.x client reaches Oracle 11.2 and every later server; a 21.x client needs
-# server 12.1+; a 23.x client needs server 19+. The generic ".../instantclient-basiclite-linuxx64.zip" link now serves
-# 23.x, which cannot talk to an 11.2 / 12.x database -- so 19.x is pinned here.
-# MULTI-ARCH (2026-11): the client matching the image's CPU is picked from TARGETARCH (set by BuildKit / buildx), so the image also
-# builds natively on ARM64 hosts (Apple Silicon Macs, Graviton / Ampere servers) instead of only under x86-64 emulation.
-# Oracle publishes the same 19.32 Basic Light for linux.arm64; its SHA-256 below is the one on Oracle's download page.
-# ORACLE_IC_URL / ORACLE_IC_SHA256 still override everything (offline mirror, another 19.x).
-ARG TARGETARCH
-ARG ORACLE_IC_URL=
-ARG ORACLE_IC_SHA256=
-ARG ORACLE_IC_URL_AMD64=https://download.oracle.com/otn_software/linux/instantclient/1932000/instantclient-basiclite-linux.x64-19.32.0.0.0dbru.zip
-ARG ORACLE_IC_URL_ARM64=https://download.oracle.com/otn_software/linux/instantclient/1932000/instantclient-basiclite-linux.arm64-19.32.0.0.0dbru.zip
-ARG ORACLE_IC_SHA256_ARM64=2c7c657b1e77b95a969e70f9af816b5e88f40047249c820936aa87a126d8e4f4
-RUN arch="${TARGETARCH:-$(dpkg --print-architecture)}"; \
-    case "$arch" in \
-      arm64|aarch64) url="${ORACLE_IC_URL:-$ORACLE_IC_URL_ARM64}"; sum="${ORACLE_IC_SHA256:-$([ -z "$ORACLE_IC_URL" ] && echo "$ORACLE_IC_SHA256_ARM64")}";; \
-      amd64|x86_64)  url="${ORACLE_IC_URL:-$ORACLE_IC_URL_AMD64}"; sum="$ORACLE_IC_SHA256";; \
-      *) echo "Oracle Instant Client is published for amd64 and arm64 only (got $arch)" >&2; exit 1;; \
-    esac; \
-    echo "Oracle Instant Client for $arch: $url"; \
-    curl -fsSL -o /tmp/instantclient.zip "$url" \
-    && if [ -n "$sum" ]; then echo "$sum  /tmp/instantclient.zip" | sha256sum -c -; \
-       else echo "WARNING: ORACLE_IC_SHA256 not set - Instant Client download is not checksum-pinned" >&2; fi \
-    && unzip /tmp/instantclient.zip -d /opt/oracle \
-    && rm /tmp/instantclient.zip \
-    && ln -s /opt/oracle/instantclient_* /opt/oracle/instantclient \
-    && cd /opt/oracle/instantclient \
-    && ( [ -e libclntsh.so ] || ln -s libclntsh.so.* libclntsh.so ) \
-    && cd / \
-    && chmod -R o+rX /opt/oracle
-ENV LD_LIBRARY_PATH=/opt/oracle/instantclient:${LD_LIBRARY_PATH}
 
 # ── Python dependencies ──────────────────────────────────────────────────────
 COPY backend/requirements.lock .
@@ -129,7 +88,7 @@ RUN set -e; \
         pip install --no-cache-dir --retries 10 --timeout 60 --only-binary=:all: --require-hashes -r requirements.lock $PIP_EXTRA_ARGS; \
     fi; \
     rm -rf /tmp/wheels; \
-    python -c "import asyncpg, fastapi, uvicorn, redis, sqlalchemy, oracledb, confluent_kafka, kafka, cryptography, numpy, orjson, httpx, passlib, bcrypt, prometheus_client, yaml, pydantic, pydantic_settings, multipart; print('python deps import OK')"
+    python -c "import asyncpg, fastapi, uvicorn, redis, sqlalchemy, asyncssh, cryptography, numpy, orjson, httpx, passlib, bcrypt, prometheus_client, yaml, pydantic, pydantic_settings, multipart; print('python deps import OK')"
 
 # ── Application code ─────────────────────────────────────────────────────────
 # Flattened into WORKDIR on purpose -- see the note at the top of this file.
@@ -167,8 +126,6 @@ COPY frontend-src/dist/ ./static/
 COPY backend/scripts/ /opt/scripts/
 
 RUN groupadd -r -g 10002 appuser && useradd -r -u 10002 -g appuser appuser
-# /spool: scratch space for big Generate Orders results (named volume in compose; the root filesystem is read-only)
-RUN mkdir -p /spool && chown appuser:appuser /spool
 RUN chown -R appuser:appuser /app /opt/scripts
 USER appuser
 
@@ -177,44 +134,13 @@ HEALTHCHECK --interval=30s --timeout=10s --start-period=20s --retries=3 \
 
 EXPOSE 8000
 
-# ARCHITECTURE (2026-09, multi-user investigation): deliberately ONE
-# uvicorn worker, not --workers N. Every piece of live per-user state in
-# this app -- the actual TCP session to the trading hub (mmtp_manager.
-# sessions), the actual WebSocket connection (websocket_manager.
-# connections), the "one bulk-send job per session" registry
-# (bulk_send_service._jobs) -- lives in plain in-process Python dicts,
-# not in Redis or anything shared across processes. uvicorn's --workers
-# flag forks N independent OS processes sharing one listening socket; the
-# kernel hands each new TCP connection (an HTTP request OR a WebSocket
-# upgrade) to whichever worker is free, with NO guarantee that two
-# connections from the same browser land on the same worker. With N>1
-# that meant a user's hub session, WebSocket, and bulk-send job could
-# each end up split across different worker processes that have no way
-# to see each other's state -- responses silently failed to reach the
-# browser, "one job per session" could be bypassed, etc. Multi-core use
-# for the app's genuinely CPU-bound work (order generation/encoding) is
-# instead handled INSIDE this one process via a ProcessPoolExecutor (see
-# backend/app/cpu_pool.py) -- which parallelizes real work across cores
-# without splitting the live connection state that has to stay unified.
-# WS KEEPALIVE (2026-09, real 2-user 25k-order bulk-send test): uvicorn's
-# WebSocket ping/pong defaults to 20s interval / 20s timeout. Under a
-# genuine high-volume burst (confirmed live: 2 users, 25k orders each,
-# ~85k total execution responses in one session) the event loop can get
-# busy enough servicing all that legitimate Redis/WS traffic that it
-# misses answering its OWN ping within 20s -- the library then force-
-# closes the connection with code 1011 "keepalive ping timeout", which
-# is exactly what was observed (`ERROR:main: WebSocket send error for
-# user 1: sent 1011 ... keepalive ping timeout`). This isn't a hung
-# connection, just a legitimate burst racing a too-tight timeout -- raising
-# it gives real bursts room to finish without being treated as dead.
-# NOTE: this doesn't address the underlying per-response Redis round-trip
-# cost (~2 round trips per response, in session_manager.update_order_
-# response -- a GET then a pipelined write, both required for the
-# dedup/stat-counting correctness logic there) -- that's the deeper fix
-# if bursts larger than this test still trip it even with more headroom.
-# 2026-10: --no-access-log (nginx already logs every request, and an access-log line per order-send
-# call is pure CPU cost on the hot path); --timeout-graceful-shutdown lets the shutdown handler log
-# every hub session out cleanly before the process exits (compose gives it stop_grace_period 40s).
+# ONE uvicorn worker per container, on purpose: each person's live state (WebSocket, open terminals and remote
+# desktops, in-memory work) lives in this process. Several workers would split one person's connections across
+# processes that cannot see each other. Scale out with more backend containers instead (nginx routes every user to
+# the slot chosen at sign-in; see placement.py and ./manage.sh slots).
+# WebSocket keepalive: 30 s ping, 120 s timeout, so a busy event loop is not mistaken for a dead connection.
+# --no-access-log: nginx already logs every request. --timeout-graceful-shutdown: live connections are closed cleanly
+# before the process exits (compose gives it stop_grace_period 40s).
 CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000", \
      "--ws-ping-interval", "30", "--ws-ping-timeout", "120", \
      "--no-access-log", "--no-server-header", "--timeout-graceful-shutdown", "30"]

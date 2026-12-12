@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Download the OS packages the backend image needs (ca-certificates curl libaio1 unzip + whatever they depend on and the base
+"""Download the OS packages the backend image needs (ca-certificates curl + whatever they depend on and the base
 image does not already have) with THIS machine's network, so `docker build` needs no apt access:
 
   python3 docker/fetch-debs.py                      # -> backend/debs/*.deb  (Dockerfile installs them with dpkg when present)
@@ -21,7 +21,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEST = os.path.join(ROOT, "backend", "debs")
 BASE = os.environ.get("BASE_IMAGE", "python:3.11-slim-bookworm")
 SUITE = os.environ.get("DEBIAN_SUITE", "bookworm")
-WANT = os.environ.get("DEB_PACKAGES", "ca-certificates curl libaio1 unzip").split()
+WANT = os.environ.get("DEB_PACKAGES", "ca-certificates curl").split()
 MIRRORS = [m.strip().rstrip("/") for m in os.environ.get("DEBIAN_MIRRORS", "").split(",") if m.strip()] + [
     "https://deb.debian.org/debian", "https://ftp.debian.org/debian", "https://mirrors.kernel.org/debian",
     "https://ftp.de.debian.org/debian", "https://mirror.arvancloud.ir/debian", "https://mirrors.pardisco.co/debian"]
