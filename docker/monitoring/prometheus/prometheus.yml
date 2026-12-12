@@ -28,15 +28,7 @@ scrape_configs:
         labels: { slot: "4" }
       # <<< slots:targets
 
-  - job_name: genworker          # Go order-generation workers; every replica is discovered through Docker DNS
-    dns_sd_configs:
-      - names: ["genworker"]
-        type: A
-        port: 9400
-        refresh_interval: 30s
 
-  - job_name: feedstats          # the Kafka feed consumer (counts, latency, lag)
-    static_configs: [{ targets: ["feedstats:9410"] }]
 
   - job_name: redis
     static_configs: [{ targets: ["redis-exporter:9121"] }]
@@ -50,14 +42,7 @@ scrape_configs:
   - job_name: cadvisor           # per-container CPU throttling = your CFS-quota stall detector
     static_configs: [{ targets: ["cadvisor:8080"] }]
 
-  - job_name: redpanda           # Redpanda's own admin-API metrics endpoint (internal network only)
-    metrics_path: /metrics
-    static_configs: [{ targets: ["redpanda:9644"] }]
 
   - job_name: dockerhealth       # container up/down, health status, restarts, OOM (Go exporter)
     static_configs: [{ targets: ["dockerhealth:9101"] }]
 
-  - job_name: respd              # Go response worker
-    static_configs: [{ targets: ["respd:9102"] }]
-  - job_name: hubd               # Go hub-connection daemon (only has sessions when HUBD_URL is set)
-    static_configs: [{ targets: ["hubd:9300"] }]

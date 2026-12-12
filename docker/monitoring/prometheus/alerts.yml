@@ -8,7 +8,7 @@ groups:
         expr: up{job="backend"} == 0
         for: 1m
         labels: { severity: critical }
-        annotations: { summary: "backend slot {{ $labels.slot }} is down (its users lost their hub sessions)" }
+        annotations: { summary: "backend slot {{ $labels.slot }} is down (its users are moved to another slot at their next request)" }
 
       - alert: EventLoopLagHigh
         expr: marketsim_event_loop_lag_ms{stat="p99"} > 250
@@ -23,12 +23,6 @@ groups:
         for: 2m
         labels: { severity: warning }
         annotations: { summary: "{{ $labels.name }} is CPU-throttled in >25% of periods: raise its cpus limit or rebalance users" }
-
-      - alert: PlacementImbalance
-        expr: max(marketsim_hub_sessions) - min(marketsim_hub_sessions) >= 3
-        for: 10m
-        labels: { severity: info }
-        annotations: { summary: "hub sessions are unevenly spread across backends ({{ $value }} apart)" }
 
       - alert: LoginFailureSpike
         expr: sum(increase(marketsim_login_total{outcome="failed"}[5m])) > 50
@@ -58,10 +52,10 @@ groups:
         expr: node_filesystem_avail_bytes{mountpoint="/host"} / node_filesystem_size_bytes{mountpoint="/host"} < 0.15
         for: 10m
         labels: { severity: warning }
-        annotations: { summary: "less than 15% disk space left (Redpanda/Postgres/Redis volumes live here)" }
+        annotations: { summary: "less than 15% disk space left (Postgres/Redis volumes and backups live here)" }
 
       - alert: ContainerOOMKilled
-        expr: increase(container_oom_events_total{name=~"marketsim-.*|redpanda.*"}[10m]) > 0
+        expr: increase(container_oom_events_total{name=~"marketsim-.*"}[10m]) > 0
         for: 0m
         labels: { severity: critical }
         annotations: { summary: "{{ $labels.name }} was OOM-killed: raise its mem_limit" }
@@ -83,56 +77,6 @@ groups:
         labels: { severity: warning }
         annotations: { summary: "{{ $labels.container }} restarted 3+ times in 15 min" }
 
-      - alert: HubAckLatencyHigh
-        expr: max by (user) (marketsim_mmtp_sync_rtt_ms{stat="p99"}) > 250
-        for: 2m
-        labels: { severity: warning }
-        annotations: { summary: "Hub SYNC-ACK p99 > 250 ms for user {{ $labels.user }}: send rate is window/latency bound" }
-
-      - alert: ResponseBacklog
-        expr: max(marketsim_resp_queue_depth{stat="max"}) > 20000
-        for: 1m
-        labels: { severity: warning }
-        annotations: { summary: "Hub responses are queueing faster than the Redis state machine drains them" }
-
-      - alert: RespdDown
-        expr: up{job="respd"} == 0
-        for: 1m
-        labels: { severity: warning }
-        annotations: { summary: "Go response worker is down: backends fall back to the slower in-process path" }
-
-      - alert: HubdDown
-        expr: up{job="hubd"} == 0
-        for: 1m
-        labels: { severity: critical }
-        annotations: { summary: "hubd is down: with HUBD_URL set every hub session is lost until it is back" }
-
-      - alert: HubdSessionNotReady
-        expr: hubd_session_ready == 0
-        for: 1m
-        labels: { severity: warning }
-        annotations: { summary: "hubd session {{ $labels.session }} is registered but not past the MMTP START handshake" }
-
-      - alert: HubdResponsesLost
-        expr: increase(hubd_ring_dropped_total[5m]) > 0
-        labels: { severity: critical }
-        annotations: { summary: "hubd dropped hub responses for {{ $labels.session }}: the backend is not polling fast enough" }
-
-      - alert: HubdPushLostResponses
-        expr: increase(hubd_push_lost_total[5m]) > 0
-        labels: { severity: critical }
-        annotations: { summary: "respd failed after hubd sent it a batch for {{ $labels.session }}: those responses were not applied" }
-
-      - alert: HubdPushFallingBack
-        expr: increase(hubd_push_passthrough_total[5m]) > 1000 and hubd_push_configured == 1
-        labels: { severity: warning }
-        annotations: { summary: "hubd is handing {{ $labels.session }} responses to the backend unprocessed (respd unreachable?): slower path in use" }
-
-      - alert: HubdSeqGaps
-        expr: increase(hubd_seq_gaps_total[5m]) > 0
-        labels: { severity: warning }
-        annotations: { summary: "hub sequence gap on {{ $labels.session }} (START-REQ was re-sent)" }
-
       - alert: BackgroundTaskDown
         expr: marketsim_bg_task_up == 0
         for: 2m
@@ -145,11 +89,6 @@ groups:
         annotations: { summary: "slot {{ $labels.slot }}: background task '{{ $labels.name }}' keeps crashing (see backend logs)" }
 
       # --- added from the tools-usage review (2026-10) ---
-      - alert: KafkaFeedDropping
-        expr: increase(marketsim_kafka_dropped_total[10m]) > 0
-        labels: { severity: warning }
-        annotations: { summary: "slot {{ $labels.slot }}: the Kafka feed queue was full and shed records (the feed is a dashboard copy, not an archive; check Redpanda / archiver)" }
-
       - alert: TlsCertificateExpiresSoon
         expr: marketsim_tls_cert_seconds_left > 0 and marketsim_tls_cert_seconds_left < 14 * 86400
         for: 1h
@@ -171,7 +110,7 @@ groups:
         expr: predict_linear(redis_memory_used_bytes[30m], 3600) > redis_memory_max_bytes and redis_memory_max_bytes > 0
         for: 10m
         labels: { severity: warning }
-        annotations: { summary: "the data Redis is projected to hit maxmemory within an hour at the current rate (about 1 KB per live order): raise REDIS_MAXMEMORY or send smaller batches" }
+        annotations: { summary: "the data Redis is projected to hit maxmemory within an hour at the current rate: raise REDIS_MAXMEMORY or find what is filling it" }
 
       # --- hotfix 21: Redis persistence headroom (analysis recommendation 5) ---
       - alert: RedisMemoryAbove70
@@ -196,31 +135,7 @@ groups:
         expr: predict_linear(node_filesystem_avail_bytes{fstype!~"tmpfs|overlay"}[1h], 6 * 3600) < 0
         for: 15m
         labels: { severity: warning }
-        annotations: { summary: "{{ $labels.mountpoint }} is projected to run out of space within 6 hours (backups, spool or Redpanda segments?)" }
-
-      - alert: GenworkerErrors
-        expr: increase(genworker_errors_total[10m]) > 0
-        for: 1m
-        labels: { severity: warning }
-        annotations: { summary: "a Go generation worker returned errors (the backend computed those chunks locally, so no file was lost): check `docker compose logs genworker`" }
-
-      - alert: FeedConsumerLagging
-        expr: marketsim_feed_consumer_lag > 200000
-        for: 5m
-        labels: { severity: warning }
-        annotations: { summary: "the Kafka feed consumer is {{ $value }} records behind: Redpanda is slow or the consumer is overloaded (docker compose logs feedstats)" }
-
-      - alert: FeedConsumerDown
-        expr: up{job="feedstats"} == 0
-        for: 3m
-        labels: { severity: warning }
-        annotations: { summary: "the Kafka feed consumer is not answering: nothing is reading the Redpanda feed" }
-
-      - alert: FeedLatencyHigh
-        expr: histogram_quantile(0.99, sum by (le) (rate(marketsim_feed_latency_seconds_bucket[5m]))) > 5
-        for: 10m
-        labels: { severity: warning }
-        annotations: { summary: "records take more than 5 s from the backend to the consumer (p99): check Redpanda CPU/disk" }
+        annotations: { summary: "{{ $labels.mountpoint }} is projected to run out of space within 6 hours (backups or logs?)" }
 
       - alert: ContainerHealRestarted
         expr: increase(marketsim_heal_restarts_total[30m]) > 0
@@ -238,8 +153,3 @@ groups:
         labels: { severity: warning }
         annotations: { summary: "self-healing tried to restart {{ $labels.container }} but Docker (or the proxy) refused: check docker compose logs dockerhealth dockerproxy" }
 
-      - alert: KafkaTopicCapDropping
-        expr: increase(marketsim_kafka_capped_dropped_total[10m]) > 0
-        for: 5m
-        labels: { severity: warning }
-        annotations: { summary: "slot {{ $labels.slot }}: Kafka topics are over KAFKA_MAX_TOPICS, some sessions are not archived (raise the cap or delete unused topics; trading is unaffected)" }
