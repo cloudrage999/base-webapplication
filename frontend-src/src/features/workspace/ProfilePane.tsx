@@ -6,7 +6,6 @@ import { Camera, Save, Trash2 } from 'lucide-react'
 import { Card, CardContent, SectionPill } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { NoTip as Tooltip } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 import { get, send } from './api'
 import { UserAvatar, shrinkPicture } from '@/components/team/UserAvatar'
@@ -76,7 +75,7 @@ export function ProfilePane() {
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="text-xs font-semibold">Display name<Input value={f.display_name} maxLength={60} placeholder={p.username} onChange={(e) => setF({ ...f, display_name: e.target.value })} className="mt-1" /></label>
-          <label className="text-xs font-semibold">Job title<Input value={f.job_title} maxLength={80} placeholder="e.g. Trading QA engineer" onChange={(e) => setF({ ...f, job_title: e.target.value })} className="mt-1" /></label>
+          <label className="text-xs font-semibold">Job title<Input value={f.job_title} maxLength={80} placeholder="e.g. Platform engineer" onChange={(e) => setF({ ...f, job_title: e.target.value })} className="mt-1" /></label>
         </div>
         <label className="block text-xs font-semibold">About me
           <textarea value={f.bio} maxLength={500} rows={3} placeholder="What you work on, when you are around…" onChange={(e) => setF({ ...f, bio: e.target.value })} className="mt-1 w-full rounded-md border border-input bg-surface px-3 py-2 text-sm" /></label>

@@ -8,7 +8,7 @@ import { useConfirmStore, closeConfirmDialog, type AlertType } from '@/store/con
 
 // One shared, imperative modal host (see store/confirm.ts). Each mode gets
 // a big animated status badge and a matching colored glow, so significant
-// outcomes (hub connected, bulk send finished, delete confirmations) read
+// outcomes (something finished, delete confirmations) read
 // as real pop-ups with presence instead of easy-to-miss corner toasts.
 const TONES: Record<AlertType | 'question' | 'danger', { ring: string; bg: string; text: string; glow: string; icon: typeof Info }> = {
   success: { ring: 'ring-emerald-200', bg: 'from-emerald-400 to-teal-500', text: 'text-emerald-700', glow: 'shadow-[0_10px_30px_rgba(16,185,129,.45)]', icon: CheckCircle2 },

@@ -265,7 +265,7 @@ export class GuacClient {
     })
   }
 
-  /** Upload a file to the session's transfer drive ("Market Simulator" drive inside Windows). */
+  /** Upload a file to the session's transfer drive ("App Base" drive inside Windows). */
   async upload(file: File, progress: (sent: number) => void) {
     const id = String(this.nextStream++)
     this.send('file', id, file.type || 'application/octet-stream', file.name)

@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
 import { confirmDialog } from '@/store/confirm'
-import { ROLES, SELECT, ago, can, get, qs, send, useGroupDetail, type AuditRow, type Group, type Paged, type Role, type Status } from './api'
+import { ROLES, SELECT, ago, can, get, send, useGroupDetail, type AuditRow, type Group, type Paged, type Role, type Status } from './api'
 import { Empty, RoleBadge, useInvalidateWs } from './shared'
 import { Hint } from '@/components/ui/hint'
 import { UserSearch } from '@/components/ui/UserSearch'
@@ -72,7 +72,7 @@ export function GroupsPane({ groups, status, gid, setGid }: { groups: Group[]; s
               x.is_member !== false && x.kind !== 'admins' && { label: 'Leave group', icon: LogOut, danger: true, separatorBefore: x.my_role !== 'Admin', onSelect: () => void askLeave(x) },
             ])} className={`w-full rounded-lg border px-3 py-2 text-start text-sm ${sel === x.id ? 'border-indigo-400 bg-indigo-50' : 'border-border bg-surface hover:bg-muted'}`}>
               <div className="flex items-center justify-between gap-2"><span className="truncate font-semibold">{x.name}</span><RoleBadge role={x.my_role} /></div>
-              <div className="text-[11px] text-gray-500">{x.member_count} members · {x.open_tasks} open tasks · {x.open_threads} discussions</div>
+              <div className="text-[11px] text-gray-500">{x.member_count} members · {x.open_threads} discussions</div>
             </button>
           ))}
         </div>

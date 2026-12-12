@@ -32,12 +32,12 @@ export function CodeInput({ value, onChange, id, autoFocus, allowRecovery = fals
 
 export function RecoveryCodes({ codes, username }: { codes: string[]; username: string }) {
   const [copied, setCopied] = useState(false)
-  const text = `Market Simulator recovery codes for ${username}\nEach code works once, instead of the authenticator app.\n\n${codes.join('\n')}\n`
+  const text = `App Base recovery codes for ${username}\nEach code works once, instead of the authenticator app.\n\n${codes.join('\n')}\n`
   const copy = async () => { try { await navigator.clipboard.writeText(text); setCopied(true); window.setTimeout(() => setCopied(false), 1500) } catch { /* no clipboard */ } }
   const download = () => {
     const a = document.createElement('a')
     a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' }))
-    a.download = `market-simulator-recovery-codes-${username}.txt`
+    a.download = `appbase-recovery-codes-${username}.txt`
     a.click(); window.setTimeout(() => URL.revokeObjectURL(a.href), 1000)
   }
   return (

@@ -2,7 +2,7 @@ import { QueryClient } from '@tanstack/react-query'
 
 // Shared instance (previously created inline in main.tsx) so non-React code
 // -- the WebSocket session-event handlers in lib/session-sync.ts -- can
-// invalidate queries (hub cards, dashboard tiles) the moment the hub
+// invalidate queries (cards, tiles) the moment the server
 // connects/disconnects, instead of waiting for the next poll.
 export const queryClient = new QueryClient({
   defaultOptions: {

@@ -10,7 +10,7 @@ export type ThemeChoice = 'system' | 'light' | 'dark'
 
 import { skinById, skinUi, installSkinStyles } from '@/lib/skins'
 
-const KEY = 'marketSimTheme_v1'
+const KEY = 'appbase.theme_v1'
 
 interface Prefs {
   theme: ThemeChoice

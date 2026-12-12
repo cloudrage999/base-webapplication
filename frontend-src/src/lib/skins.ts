@@ -21,13 +21,13 @@ const ROSE = ['#fff5f9', '#ffe8f1', '#fbd2e2', '#f2b3cc', '#7a3d57', '#682f49', 
 
 // Ten themes, each a different personality (not a re-tint): surface depth, hue family, corner radius, typeface and texture all change.
 export const SKINS: Skin[] = [
-  D('midnight-navy', 'Midnight Navy', '🌌', 'Deep navy with electric-blue accents: the classic trading-floor dark', { radius: '1rem', font: 'sans', tex: 'dots',
+  D('midnight-navy', 'Midnight Navy', '🌌', 'Deep navy with electric-blue accents: the classic control-room dark', { radius: '1rem', font: 'sans', tex: 'dots',
     bg: '#050b1e', card: '#0b1733', raised: '#112347', muted: '#0e1d3c', border: '#1e3a73', input: '#2c5099', primary: '#5cb0ff', primaryDark: '#3b95f5', fill: '29 78 216', from: '#2563eb', to: '#06b6d4', glow: ['37, 99, 235', '6, 182, 212', '99, 102, 241'] }),
   D('graphite', 'Graphite', '🪨', 'Neutral charcoal, razor-sharp corners and one orange highlight: focused and quiet', { radius: '0.25rem', font: 'sans', tex: 'none',
     bg: '#0e0e10', card: '#18181b', raised: '#222226', muted: '#1f1f23', border: '#3a3a40', input: '#52525b', primary: '#ff9a3c', primaryDark: '#f97316', fill: '194 65 12', from: '#f97316', to: '#facc15', glow: ['249, 115, 22', '113, 113, 122', '250, 204, 21'] }),
   D('terminal', 'Terminal', '🖥️', 'Phosphor green on black in a monospaced face, square and technical', { radius: '0rem', font: 'mono', tex: 'lines',
     bg: '#000a03', card: '#031409', raised: '#06200f', muted: '#05190c', border: '#0f5a2a', input: '#16883f', primary: '#39ff7a', primaryDark: '#22e266', fill: '21 128 61', from: '#16a34a', to: '#065f46', glow: ['34, 197, 94', '16, 185, 129', '5, 150, 105'] }),
-  D('amber-desk', 'Amber Desk', '🟧', 'Black glass with amber type, like a market-data terminal', { radius: '0.375rem', font: 'mono', tex: 'grid',
+  D('amber-desk', 'Amber Desk', '🟧', 'Black glass with amber type, like a classic data terminal', { radius: '0.375rem', font: 'mono', tex: 'grid',
     bg: '#0b0700', card: '#161000', raised: '#211700', muted: '#1c1300', border: '#5c3f00', input: '#8a5d00', primary: '#ffb020', primaryDark: '#f59e0b', fill: '146 85 0', from: '#d97706', to: '#b45309', glow: ['245, 158, 11', '217, 119, 6', '180, 83, 9'] }),
   D('royal-violet', 'Royal Violet', '🔮', 'Rich purple depth, very round and soft', { radius: '1.5rem', font: 'display', tex: 'dots',
     bg: '#0d0620', card: '#190c38', raised: '#241250', muted: '#1f0f46', border: '#4a2a94', input: '#6a3fd0', primary: '#c39bff', primaryDark: '#a974ff', fill: '109 40 217', from: '#8b5cf6', to: '#ec4899', glow: ['139, 92, 246', '236, 72, 153', '168, 85, 247'] }),

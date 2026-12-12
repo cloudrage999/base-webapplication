@@ -1,5 +1,4 @@
 import { BrandName } from '@/components/BrandName'
-import { LangToggle } from '@/components/LangToggle'
 import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { m } from 'motion/react'
@@ -7,7 +6,6 @@ import { Activity, ArrowLeft, LogIn, Lock, RefreshCw, ShieldAlert, ShieldCheck, 
 import { forceMode } from '@/store/theme'
 import { apiFetch, ApiError } from '@/lib/api'
 import { useAuthStore } from '@/store/auth'
-import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -15,23 +13,20 @@ import { PasswordInput } from '@/components/ui/password-input'
 import { ForcedPasswordChangeDialog } from './ForcedPasswordChangeDialog'
 import { CodeInput, MfaEnrollDialog } from './MfaSetup'
 import type { CaptchaConfig, LoginResponse, SimpleCaptchaChallenge } from '@/types/api'
+import { PRODUCT } from '@/app/product'
 
 // "Remember me" remembers the USERNAME only. The password used to be stored in clear text in localStorage
 // (anything that can run JS on this origin could read every saved login); the architecture review flagged it,
 // so it is no longer written, and any password saved by an older version is deleted on load.
-const REMEMBER_ME_KEY = 'marketSimRememberMe'
+const REMEMBER_ME_KEY = 'appbase.rememberMe'
 // "Remember me on this device": after a real password login the server hands out a one-time, rotating device token (never the
 // password). With it this browser can sign in without typing anything for REMEMBER_DAYS. See backend/app/remember_device.py.
-const DEVICE_KEY = 'marketSimDevice'
+const DEVICE_KEY = 'appbase.device'
 type Device = { username: string; token: string }
 const readDevice = (): Device | null => { try { const d = JSON.parse(localStorage.getItem(DEVICE_KEY) || 'null'); return d?.token && d?.username ? d : null } catch { return null } }
 const saveDevice = (d: Device | null) => { try { if (d) localStorage.setItem(DEVICE_KEY, JSON.stringify(d)); else localStorage.removeItem(DEVICE_KEY) } catch { /* private mode */ } }
 
 export function LoginPage() {
-  useEffect(() => {      // build the dashboard 3D scene while the person types the password
-    const t = window.setTimeout(() => { void Promise.all([import('@/features/dashboard/hubKeepAlive'), import('@/lib/useTier')]).then(([k, u]) => { if (u.tierNow() !== 'flat') k.warmHub() }).catch(() => undefined) }, 1200)
-    return () => window.clearTimeout(t)
-  }, [])
   const login = useAuthStore((s) => s.login)
   const isDark = true      // the sign-in screen is always the dark design (no theme selector here); the app keeps the user's own theme
   useEffect(() => { forceMode(true); return () => forceMode(null) }, [])
@@ -320,7 +315,6 @@ export function LoginPage() {
   // screen looks identical whatever theme the main app was left in.
   return (
     <div className={`login-stage scheme-light ${isDark ? '' : 'login-light'} relative flex min-h-screen items-center justify-center overflow-hidden p-4`}>
-      <LangToggle className="absolute right-4 top-4 z-20 rounded-lg bg-white/10 px-3 py-2 text-xs font-bold text-slate-200 hover:bg-white/20" />
       {/* animated aurora + grid + drifting price line */}
       <div className="login-orb login-orb-a" />
       <div className="login-orb login-orb-b" />
@@ -486,7 +480,7 @@ export function LoginPage() {
             <button type="submit" disabled={loginMutation.isPending || lockLeft > 0} className="login-btn group disabled:cursor-not-allowed disabled:opacity-70">
               <span className="relative z-10 flex items-center justify-center gap-2">
                 {lockLeft > 0 ? <Timer className="h-4 w-4" /> : <LogIn className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />}
-                {lockLeft > 0 ? `Try again in ${lockLeft} s` : loginMutation.isPending ? 'Logging in…' : 'Login to Market Simulator'}
+                {lockLeft > 0 ? `Try again in ${lockLeft} s` : loginMutation.isPending ? 'Logging in…' : `Sign in to ${PRODUCT.name}${PRODUCT.accent ? ` ${PRODUCT.accent}` : ''}`}
               </span>
             </button>
           </form>

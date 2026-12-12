@@ -7,7 +7,7 @@ import { Activity, Globe2, KeyRound, Monitor, Network, PowerOff, Search, Termina
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Panel, Skeleton } from '@/features/dbcompare/ui'
+import { Panel, Skeleton } from '@/components/ui/kit'
 import { apiFetch } from '@/lib/api'
 import { cn } from '@/lib/utils'
 import { infra } from './api'

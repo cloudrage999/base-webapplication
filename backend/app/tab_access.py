@@ -18,7 +18,11 @@ from sqlalchemy import text
 logger = logging.getLogger(__name__)
 
 # the main tabs a person can be given or not (Monitoring and Admin Panel are administrators' tabs anyway)
-TABS: List[str] = ["dashboard", "orders", "marketView", "generateOrders", "scenarios", "dbcompare", "team", "configuration", "logs"]
+# Tabs an administrator can hide from one person. Home is always shown (it is where people land); Monitoring, Configuration
+# and the Admin Panel are administrators-only anyway. A product adds its own tab ids to PRODUCT_TABS (the same ids as in
+# frontend-src/src/app/product.tsx).
+PRODUCT_TABS: List[str] = []
+TABS: List[str] = [*PRODUCT_TABS, "team", "logs"]
 
 _DDL = """CREATE TABLE IF NOT EXISTS user_tab_access (
     user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,

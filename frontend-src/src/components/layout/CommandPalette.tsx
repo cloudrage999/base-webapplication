@@ -4,6 +4,7 @@ import { Search, Keyboard, Compass } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useTourStore } from '@/store/tour'
 import { useCommandsStore, type Command } from '@/store/commands'
+import { PRODUCT_TABS } from '@/app/product'
 
 function score(c: Command, q: string): number {
   if (!q) return 1
@@ -141,9 +142,8 @@ export function CommandPalette() {
 const SHORTCUTS: [string, string][] = [
   ['Ctrl + K', 'Command palette: go to a tab, switch light/dark, personalise, start the tour'],
   ['?', 'This help'],
-  ['d  o  v  g  s  m  c  a  l', 'Dashboard · Orders · Market View · Generate Orders · Design Scenarios · Monitoring · Configuration · Admin Panel · Logs'],
-  ['Alt + 1 … 8', 'Go to tab by position'],
-  ['/', 'Focus the order search (Orders tab)'],
+  [['h', ...PRODUCT_TABS.map((t) => t.letter), 't', 'm', 'c', 'a', 'l'].join('  '), ['Home', ...PRODUCT_TABS.map((t) => t.label), 'Team Workspace', 'Monitoring', 'Configuration', 'Admin Panel', 'Logs'].join(' · ')],
+  ['Alt + 1 … 9', 'Go to tab by position'],
   ['Esc', 'Close dialogs and menus'],
   ['← → Home End', 'Move between tabs when the tab bar has focus'],
 ]

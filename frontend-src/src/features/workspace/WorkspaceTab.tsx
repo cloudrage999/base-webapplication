@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { SubTabs } from '@/components/ui/SubTabs'
 import { useTeamNav, type TeamSub } from '@/store/teamNav'
 import { useQuery } from '@tanstack/react-query'
-import { Bell, Users, LayoutDashboard, MessagesSquare, FolderGit2, Share2, Library, MessageSquareText, ListChecks, HardDrive, UserCircle2, DatabaseBackup } from 'lucide-react'
+import { Bell, Users, LayoutDashboard, MessagesSquare, FolderGit2, Share2, Library, MessageSquareText, HardDrive, UserCircle2, DatabaseBackup } from 'lucide-react'
 import { PageHero } from '@/components/ui/PageHero'
 import { cn } from '@/lib/utils'
 import { SELECT, get, useWsUnread, type Focus, type Group, type Paged, type Status } from './api'
@@ -10,7 +10,6 @@ import { OverviewPane } from './OverviewPane'
 import { GroupsPane } from './GroupsPane'
 import { SharesPane } from './SharesPane'
 import { DiscussionsPane } from './DiscussionsPane'
-import { TasksPane } from './TasksPane'
 import { NotificationsPane } from './NotificationsPane'
 import { LibraryPane } from './LibraryPane'
 import { ChatBubble } from '@/components/team/ChatBubble'
@@ -20,9 +19,9 @@ import { BackupPane } from './BackupPane'
 import { StoragePane } from './StoragePane'
 
 type Sub = TeamSub
-// Eight top-level sections. "Shared items" lives inside Library, and Storage / Backup inside "Me & settings"
+// Seven top-level sections. "Shared items" lives inside Library, and Storage / Backup inside "Me & settings"
 // (the old sub ids still work, so links and the avatar menu keep landing in the right place).
-const SUBS: [Sub, string, typeof Bell][] = [['overview', 'Overview', LayoutDashboard], ['chat', 'Chat', MessagesSquare], ['groups', 'Groups & members', Users], ['library', 'Library', Library], ['discussions', 'Discussions', MessageSquareText], ['tasks', 'Tasks', ListChecks], ['inbox', 'Notifications', Bell], ['profile', 'Me & settings', UserCircle2]]
+const SUBS: [Sub, string, typeof Bell][] = [['overview', 'Overview', LayoutDashboard], ['chat', 'Chat', MessagesSquare], ['groups', 'Groups & members', Users], ['library', 'Library', Library], ['discussions', 'Discussions', MessageSquareText], ['inbox', 'Notifications', Bell], ['profile', 'Me & settings', UserCircle2]]
 const TOP: Partial<Record<Sub, Sub>> = { shared: 'library', storage: 'profile', backup: 'profile' }
 const LIB_VIEWS: [Sub, string, typeof Bell][] = [['library', 'Files & notes', Library], ['shared', 'Shared references', Share2]]
 const ME_VIEWS: [Sub, string, typeof Bell][] = [['profile', 'Profile', UserCircle2], ['storage', 'Storage', HardDrive], ['backup', 'Backup & restore', DatabaseBackup]]
@@ -39,11 +38,11 @@ export function WorkspaceTab() {
   const groups = groupsQ.data?.items ?? []
   // a group you left or that was deleted must not stay selected as the scope
   useEffect(() => { if (gid != null && groupsQ.data && !groups.some((g) => g.id === gid)) setGid(null) }, [gid, groupsQ.data]) // eslint-disable-line react-hooks/exhaustive-deps
-  const open = (type: 'thread' | 'task', id: number) => { setFocus({ type, id, seq: Date.now() }); setSub(type === 'thread' ? 'discussions' : 'tasks') }
+  const open = (type: 'thread', id: number) => { setFocus({ type, id, seq: Date.now() }); setSub('discussions') }
 
   return (
     <div className="space-y-4">
-      <PageHero compact icon={FolderGit2} title="Team workspace" subtitle="Chat, share files and configs, discuss results and hand out tasks: everything your team does around a test run, in one place."
+      <PageHero compact icon={FolderGit2} title="Team workspace" subtitle="Chat, share files and links, and discuss the work: everything your team does together, in one place."
         actions={<select className={cn(SELECT, 'min-w-[11rem]')} aria-label="Group scope" value={gid ?? ''} onChange={(e) => setGid(e.target.value ? Number(e.target.value) : null)}>
           <option value="">All my groups</option>
           {groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
@@ -67,7 +66,6 @@ export function WorkspaceTab() {
           {sub === 'shared' && <SharesPane groups={groups} gid={gid} status={status.data} />}
           {sub === 'library' && <LibraryPane groups={groups} gid={gid} status={status.data} />}
           {sub === 'discussions' && <DiscussionsPane groups={groups} gid={gid} status={status.data} focus={focus} />}
-          {sub === 'tasks' && <TasksPane groups={groups} gid={gid} status={status.data} focus={focus} />}
           {sub === 'inbox' && <NotificationsPane onOpen={open} />}
           {sub === 'chat' && <ChatBubble variant="full" userId={userId ?? undefined} />}
         </div>

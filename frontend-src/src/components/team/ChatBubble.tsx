@@ -1,15 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { MessageCircle, X, Send, Paperclip, ListTodo, CheckCircle2, ArrowLeft, Users, User, SmilePlus, Reply, Pencil, Trash2, Pin, PinOff, Search, Upload, Download, Ban, Forward, LogOut, CheckCheck, MessageSquarePlus, UsersRound, Copy, FileText, FileArchive, FileSpreadsheet, Image as ImageIcon } from 'lucide-react'
+import { MessageCircle, X, Send, Paperclip, CheckCircle2, ArrowLeft, Users, User, SmilePlus, Reply, Pencil, Trash2, Pin, PinOff, Search, Upload, Download, Ban, Forward, LogOut, CheckCheck, MessageSquarePlus, UsersRound, Copy, FileText, FileArchive, FileSpreadsheet, Image as ImageIcon } from 'lucide-react'
 import { apiFetch } from '@/lib/api'
 import { wsManager } from '@/lib/websocket'
 import { queryClient } from '@/lib/queryClient'
 import { useTeamUi, type LibItem } from '@/lib/teamShare'
 import { WS, can } from '@/features/workspace/api'
 import { importItem } from '@/features/workspace/importItem'
-import { KIND_ICON, KIND_NAME } from '@/features/workspace/LibraryPane'
-import { useTabsStore } from '@/store/tabs'
+import { libraryKind } from '@/app/registry'
+import { KindIcon } from '@/features/workspace/shared'
 import { fmtBytes } from '@/lib/teamShare'
 import { BASE_URL } from '@/lib/config'
 import { useAuthStore } from '@/store/auth'
@@ -21,7 +21,7 @@ import { downloadItemBlob, saveBlob } from '@/features/workspace/importItem'
 import { copyWithToast } from '@/lib/clipboard'
 
 const C = `${WS}/chat`
-interface Msg { id: number; channel: string; group_id: number | null; author_id: number; author_name: string; kind: 'text' | 'item' | 'task' | 'result' | 'system'; body: string; ref_type: string | null; ref_id: number | null; meta: Record<string, any>; created_at: string; edited_at?: string | null; deleted_at?: string | null; reply_to?: number | null; pinned_at?: string | null; author_avatar?: { emoji: string; color: string; name: string; ver: number } | null; reactions?: Record<string, number[]>; reply?: { id: number; author_name: string; body: string; kind: string; deleted: boolean } | null }
+interface Msg { id: number; channel: string; group_id: number | null; author_id: number; author_name: string; kind: 'text' | 'item' | 'system'; body: string; ref_type: string | null; ref_id: number | null; meta: Record<string, any>; created_at: string; edited_at?: string | null; deleted_at?: string | null; reply_to?: number | null; pinned_at?: string | null; author_avatar?: { emoji: string; color: string; name: string; ver: number } | null; reactions?: Record<string, number[]>; reply?: { id: number; author_name: string; body: string; kind: string; deleted: boolean } | null }
 const EMOJI = ['👍', '❤️', '😂', '🎉', '🙏', '👀', '✅', '❌', '🔥', '😮', '😢', '🚀']
 const dayLabel = (s: string) => { const d = new Date(s), t = new Date(); const y = new Date(); y.setDate(t.getDate() - 1); return d.toDateString() === t.toDateString() ? 'Today' : d.toDateString() === y.toDateString() ? 'Yesterday' : d.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' }) }
 interface Chan { groups: { id: number; name: string; role: string; unread: number; last?: { body: string; author_name: string } | null }[]; dms: { channel: string; with_name: string; unread: number; last?: { body: string } | null }[]; unread: number }
@@ -68,7 +68,7 @@ function FileCard({ f, mine }: { f: { id: number; name: string; size: number; im
   )
 }
 
-function MsgView({ m, me, canManage, act, onResult, first, last, isGroup }: { m: Msg; me?: number; canManage: boolean; act: MsgActions; onResult: (taskId: number, title: string) => void; first: boolean; last: boolean; isGroup: boolean }) {
+function MsgView({ m, me, canManage, act, first, last, isGroup }: { m: Msg; me?: number; canManage: boolean; act: MsgActions; first: boolean; last: boolean; isGroup: boolean }) {
   const mine = m.author_id === me
   const [picker, setPicker] = useState(false)
   const openItem = async (id: number) => {
@@ -100,31 +100,15 @@ function MsgView({ m, me, canManage, act, onResult, first, last, isGroup }: { m:
                 <b className="block" style={mine ? undefined : { color: `hsl(${hue(m.reply.author_name)} 70% 55%)` }}>{m.reply.author_name}</b><span className="line-clamp-2 opacity-90">{m.reply.deleted ? 'Deleted message' : m.reply.body || m.reply.kind}</span>
               </button>
             )}
-            {m.kind === 'task' && (
-              <div className="space-y-1">
-                <div className="flex items-center gap-1 text-xs font-bold uppercase tracking-wide opacity-90"><ListTodo className="h-3.5 w-3.5" aria-hidden />Task for {m.meta.assignee} · {m.meta.priority}{m.meta.due ? ` · due ${m.meta.due}` : ''}</div>
-                <div className="font-semibold">{m.body}</div>
-                {m.meta.description && <div className="text-xs opacity-90">{m.meta.description}</div>}
-                {(m.meta.items ?? []).map((i: any) => <button key={i.id} className="me-1 rounded bg-black/10 px-1.5 py-0.5 text-xs underline" onClick={() => void openItem(i.id)}>{KIND_ICON[i.kind]} {i.title}</button>)}
-                <button className="chat-chip mt-1 block rounded-lg px-2.5 py-1 text-xs font-bold" onClick={() => onResult(m.ref_id!, m.body)}>Reply with result</button>
-              </div>
-            )}
-            {m.kind === 'result' && (
-              <div className="space-y-1">
-                <div className="flex items-center gap-1 text-xs font-bold uppercase tracking-wide opacity-90"><CheckCircle2 className="h-3.5 w-3.5" aria-hidden />Result · {m.meta.status} · {m.meta.task_title}</div>
-                <div>{m.body}</div>
-                {(m.meta.items ?? []).map((i: any) => <button key={i.id} className="me-1 rounded bg-black/10 px-1.5 py-0.5 text-xs underline" onClick={() => void openItem(i.id)}>{KIND_ICON[i.kind]} {i.title}</button>)}
-              </div>
-            )}
             {m.kind === 'item' && (
               <div className="space-y-1">
                 <div className={`flex items-center gap-2 rounded-xl p-2 ${mine ? 'bg-black/15' : 'bg-muted'}`}>
-                  <span className="text-2xl" aria-hidden>{KIND_ICON[m.meta.item_kind]}</span>
+                  <KindIcon kind={m.meta.item_kind} />
                   <div className="min-w-0">
                     <div className="truncate font-semibold">{m.meta.title}</div>
-                    <div className="text-[11px] opacity-80">{KIND_NAME[m.meta.item_kind] ?? 'Item'}{m.meta.size ? ` · ${fmtBytes(m.meta.size)}` : ''}</div>
+                    <div className="text-[11px] opacity-80">{libraryKind(m.meta.item_kind).label}{m.meta.size ? ` · ${fmtBytes(m.meta.size)}` : ''}</div>
                   </div>
-                  <button className="chat-chip ms-1 shrink-0 rounded-lg px-2.5 py-1 text-xs font-bold" onClick={() => void openItem(m.ref_id!)}>{m.meta.item_kind === 'orders_file' ? 'Open' : m.meta.item_kind === 'file' ? 'Download' : 'Import'}</button>
+                  <button className="chat-chip ms-1 shrink-0 rounded-lg px-2.5 py-1 text-xs font-bold" onClick={() => void openItem(m.ref_id!)}>{libraryKind(m.meta.item_kind).openLabel ?? (libraryKind(m.meta.item_kind).open ? 'Open' : 'Download')}</button>
                   {m.meta.item_kind !== 'note' && <button aria-label="Download" title="Download" className="chat-chip shrink-0 rounded-lg p-1.5" onClick={() => void downloadItemBlob(m.ref_id!).then((b) => saveBlob(b, String(m.meta.title))).catch((e) => toast.error((e as Error).message))}><Download className="h-3.5 w-3.5" /></button>}
                 </div>
                 {m.body && <div>{m.body}</div>}
@@ -203,15 +187,10 @@ export function ChatBubble({ userId, variant = 'bubble', placement = 'corner' }:
   const [msgs, setMsgs] = useState<Msg[]>([])
   const [hasMore, setHasMore] = useState(false)
   const [text, setText] = useState('')
-  const [mode, setMode] = useState<'chat' | 'task' | 'result' | 'attach' | 'dm'>('chat')
-  const [resultFor, setResultFor] = useState<{ id: number; title: string } | null>(null)
-  const [attach, setAttach] = useState<LibItem[]>([])   // items picked for the next message / task / result
+  const [mode, setMode] = useState<'chat' | 'attach' | 'dm'>('chat')
+  const [attach, setAttach] = useState<LibItem[]>([])   // items picked for the next message
   const [pick, setPick] = useState<LibItem[]>([])
-  const [task, setTask] = useState({ title: '', assignee: '', priority: 'med', due: '', description: '' })
-  const [members, setMembers] = useState<{ username: string; role: string }[]>([])
   const [dmName, setDmName] = useState('')
-  const [backTo, setBackTo] = useState<'chat' | 'task' | 'result'>('chat')
-  const [rstatus, setRstatus] = useState<'review' | 'doing' | 'blocked'>('review')
   const [replyTo, setReplyTo] = useState<Msg | null>(null)
   const [editing, setEditing] = useState<Msg | null>(null)
   const [searchOpen, setSearchOpen] = useState(false)
@@ -247,7 +226,7 @@ export function ChatBubble({ userId, variant = 'bubble', placement = 'corner' }:
   }, [markRead])
 
   const loadPinned = useCallback((ch: string) => { void apiFetch<{ items: Msg[] }>(`${C}/${encodeURIComponent(ch)}/pinned`).then((r) => setPinned(r.items)).catch(() => undefined) }, [])
-  const enter = useCallback((ch: string | null) => { setChannel(ch); setMsgs([]); setMode('chat'); setAttach([]); setResultFor(null); setReplyTo(null); setEditing(null); setSearchOpen(false); setHits(null); setQuery(''); setPinned([]); setText(''); if (ch) { void load(ch).catch((e) => toast.error(e.message)); loadPinned(ch) } }, [load, loadPinned])
+  const enter = useCallback((ch: string | null) => { setChannel(ch); setMsgs([]); setMode('chat'); setAttach([]); setReplyTo(null); setEditing(null); setSearchOpen(false); setHits(null); setQuery(''); setPinned([]); setText(''); if (ch) { void load(ch).catch((e) => toast.error(e.message)); loadPinned(ch) } }, [load, loadPinned])
 
   useEffect(() => { if (target) { enter(target.channel) } }, [target, enter])   // "discuss in chat" from the library etc.
 
@@ -311,7 +290,7 @@ export function ChatBubble({ userId, variant = 'bubble', placement = 'corner' }:
     else setMsgs((cur) => cur.map((x) => (x.id === (r as Msg).id ? (r as Msg) : x)))
     void queryClient.invalidateQueries({ queryKey: ['ws', 'chat', 'channels'] })
   }
-  const canDeleteAll = (m: Msg) => !m.deleted_at && m.kind !== 'task' && m.kind !== 'result' && m.kind !== 'system' && (m.author_id === userId || (gid != null && can(myRole, 'manage')))
+  const canDeleteAll = (m: Msg) => !m.deleted_at && m.kind !== 'system' && (m.author_id === userId || (gid != null && can(myRole, 'manage')))
   const sendOne = (ch: string, f: File, caption: string, replyId: number | null, onPct: (p: number) => void) => new Promise<Msg>((resolve, reject) => {
     const q = new URLSearchParams({ filename: f.name || 'file', caption })
     if (replyId) q.set('reply_to', String(replyId))
@@ -361,22 +340,7 @@ export function ChatBubble({ userId, variant = 'bubble', placement = 'corner' }:
   const openAttach = async () => {
     if (gid == null) return toast.info('Attach library items in a group chat')
     const r = await call(() => apiFetch<{ items: LibItem[] }>(`${WS}/groups/${gid}/items?limit=100`))
-    if (r) { setPick(r.items); setBackTo(mode === 'task' || mode === 'result' ? mode : 'chat'); setMode('attach') }
-  }
-  const openTask = async () => {
-    if (gid == null) return
-    const r = await call(() => apiFetch<{ items: { username: string; role: string }[] }>(`${C}/g/${gid}/members`))
-    if (r) { setMembers(r.items); setTask({ title: '', assignee: r.items[0]?.username ?? '', priority: 'med', due: '', description: '' }); setMode('task') }
-  }
-  const submitTask = async () => {
-    if (!gid) return
-    const r = await call(() => apiFetch(`${C}/g/${gid}/task`, { method: 'POST', body: { title: task.title, assignee: task.assignee, priority: task.priority, due_date: task.due || null, description: task.description, item_ids: attach.map((i) => i.id) } }))
-    if (r) { setMode('chat'); setAttach([]); toast.success(`Task sent to ${task.assignee}`); void queryClient.invalidateQueries({ queryKey: ['ws'] }) }
-  }
-  const submitResult = async () => {
-    if (!resultFor || !text.trim()) return
-    const r = await call(() => apiFetch<Msg>(`${C}/task/${resultFor.id}/result`, { method: 'POST', body: { body: text.trim(), item_ids: attach.map((i) => i.id), status: rstatus } }))
-    if (r) { setMsgs((cur) => (cur.some((x) => x.id === r.id) ? cur : [...cur, r])); setMode('chat'); setText(''); setAttach([]); setResultFor(null); void queryClient.invalidateQueries({ queryKey: ['ws'] }) }
+    if (r) { setPick(r.items); setMode('attach') }
   }
   const startDm = async (name: string) => {
     const r = await call(() => apiFetch<{ channel: string }>(`${C}/dm`, { method: 'POST', body: { username: name.trim() } }))
@@ -462,23 +426,10 @@ export function ChatBubble({ userId, variant = 'bubble', placement = 'corner' }:
                 {pick.length === 0 && <p className="p-3 text-gray-500">The library is empty - share something first.</p>}
                 {pick.map((i) => { const on = attach.some((a) => a.id === i.id); return (
                   <button key={i.id} onClick={() => setAttach((a) => (on ? a.filter((x) => x.id !== i.id) : [...a, i].slice(0, 10)))} className={`flex w-full items-center gap-2 rounded-lg border p-2 text-start ${on ? 'border-primary bg-primary/10' : 'border-border'}`}>
-                    <span>{KIND_ICON[i.kind]}</span><span className="truncate">{i.title}</span>{on && <CheckCircle2 className="ms-auto h-4 w-4 text-primary" />}
+                    <KindIcon kind={i.kind} size="sm" /><span className="truncate">{i.title}</span>{on && <CheckCircle2 className="ms-auto h-4 w-4 text-primary" />}
                   </button>) })}
               </div>
-              <button className="mt-2 rounded-md bg-primary py-1.5 font-semibold text-white" onClick={() => setMode(backTo)}>Done ({attach.length})</button>
-            </div>
-          ) : mode === 'task' ? (
-            <div className="flex-1 space-y-2 overflow-y-auto p-3 text-sm">
-              <div className="font-bold">Send a task</div>
-              <input className={`${input} w-full`} placeholder="What needs to be done?" maxLength={200} value={task.title} onChange={(e) => setTask({ ...task, title: e.target.value })} />
-              <div className="flex gap-2">
-                <select className={`${input} flex-1`} aria-label="Assignee" value={task.assignee} onChange={(e) => setTask({ ...task, assignee: e.target.value })}>{members.map((m) => <option key={m.username}>{m.username}</option>)}</select>
-                <select className={input} aria-label="Priority" value={task.priority} onChange={(e) => setTask({ ...task, priority: e.target.value })}>{['low', 'med', 'high', 'urgent'].map((p) => <option key={p}>{p}</option>)}</select>
-              </div>
-              <input type="date" className={`${input} w-full`} aria-label="Due date" value={task.due} onChange={(e) => setTask({ ...task, due: e.target.value })} />
-              <textarea className={`${input} min-h-[70px] w-full`} placeholder="Details (optional)" maxLength={4000} value={task.description} onChange={(e) => setTask({ ...task, description: e.target.value })} />
-              <button className="text-xs font-semibold text-primary underline" onClick={() => void openAttach()}>{attach.length ? `${attach.length} library item(s) attached` : 'Attach library items'}</button>
-              <div className="flex gap-2"><button className="flex-1 rounded-md border border-border py-1.5" onClick={() => { setMode('chat'); setAttach([]) }}>Cancel</button><button className="flex-1 rounded-md bg-primary py-1.5 font-semibold text-white disabled:opacity-50" disabled={!task.title.trim() || !task.assignee} onClick={() => void submitTask()}>Send task</button></div>
+              <button className="mt-2 rounded-md bg-primary py-1.5 font-semibold text-white" onClick={() => setMode('chat')}>Done ({attach.length})</button>
             </div>
           ) : (
             <>
@@ -490,28 +441,22 @@ export function ChatBubble({ userId, variant = 'bubble', placement = 'corner' }:
                   return (
                     <div key={m.id}>
                       {(i === 0 || new Date(msgs[i - 1].created_at).toDateString() !== new Date(m.created_at).toDateString()) && <div className="py-2 text-center text-[11px] font-bold tracking-wide text-gray-700"><span className="rounded-full bg-black/10 px-3 py-1 dark:bg-white/10">{dayLabel(m.created_at)}</span></div>}
-                      <MsgView m={m} me={userId} canManage={gid != null ? can(myRole, 'manage') : false} act={act} first={!run(msgs[i - 1], m)} last={!run(m, msgs[i + 1])} isGroup={gid != null} onResult={(id, t) => { setResultFor({ id, title: t }); setAttach([]); setMode('result') }} />
+                      <MsgView m={m} me={userId} canManage={gid != null ? can(myRole, 'manage') : false} act={act} first={!run(msgs[i - 1], m)} last={!run(m, msgs[i + 1])} isGroup={gid != null} />
                     </div>
                   )
                 })}
                 <div ref={endRef} />
               </div>
-              {attach.length > 0 && mode === 'chat' && <div className="flex flex-wrap gap-1 border-t border-border px-2 pt-1.5 text-xs">{attach.map((a) => <span key={a.id} className="rounded bg-muted px-1.5 py-0.5">{KIND_ICON[a.kind]} {a.title}</span>)}</div>}
-              {mode === 'result' && resultFor && (
-                <div className="flex items-center gap-2 border-t border-border bg-muted px-2 py-1 text-xs"><b className="truncate">Result for: {resultFor.title}</b>
-                  <select className="ms-auto rounded border border-input bg-surface" aria-label="Status" value={rstatus} onChange={(e) => setRstatus(e.target.value as 'review')}><option value="review">finished: submit for review</option><option value="doing">in progress</option><option value="blocked">blocked</option></select>
-                  <button aria-label="Cancel result" onClick={() => { setMode('chat'); setResultFor(null) }}><X className="h-4 w-4" /></button></div>
-              )}
+              {attach.length > 0 && mode === 'chat' && <div className="flex flex-wrap gap-1 border-t border-border px-2 pt-1.5 text-xs">{attach.map((a) => <span key={a.id} className="inline-flex items-center gap-1 rounded bg-muted px-1.5 py-0.5"><KindIcon kind={a.kind} size="sm" />{a.title}</span>)}</div>}
               {replyTo && <div className="flex items-center gap-2 border-t border-border bg-muted/60 px-3 py-1 text-xs"><Reply className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden /><span className="min-w-0 flex-1 truncate"><b>{replyTo.author_name}</b> · {replyTo.body || replyTo.meta?.title || replyTo.kind}</span><button aria-label="Cancel reply" onClick={() => setReplyTo(null)}><X className="h-4 w-4" /></button></div>}
               {editing && <div className="flex items-center gap-2 border-t border-border bg-muted/60 px-3 py-1 text-xs"><Pencil className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden /><span className="min-w-0 flex-1 truncate"><b>Editing message</b> · Enter saves, Esc cancels</span><button aria-label="Cancel edit" onClick={() => { setEditing(null); setText('') }}><X className="h-4 w-4" /></button></div>}
               <div className="flex items-end gap-1.5 border-t border-border bg-surface p-2">
                 {!editing && myRole !== 'Viewer' && <><input ref={fileRef} type="file" multiple hidden onChange={(e) => { const f = e.target.files; if (f?.length) void uploadFiles(Array.from(f)); e.target.value = '' }} /><button aria-label="Send a file from this computer" title="Send a file or picture (you can also drag & drop or paste)" className="p-1.5 text-gray-600 hover:text-primary" onClick={() => fileRef.current?.click()}><Upload className="h-5 w-5" /></button></>}
-                {gid != null && <button aria-label="Attach library item" title="Attach a library item (scenario, hub / database config, orders file, note)" className="p-1.5 text-gray-600 hover:text-primary" onClick={() => void openAttach()}><Paperclip className="h-5 w-5" /></button>}
-                {gid != null && can(myRole, 'admin') && <button aria-label="Send a task (Admins)" className="p-1.5 text-gray-600 hover:text-primary" onClick={() => void openTask()}><ListTodo className="h-5 w-5" /></button>}
-                <textarea rows={1} className={`${composer} max-h-28 min-h-[40px] min-w-0 flex-1 resize-none`} placeholder={mode === 'result' ? 'Describe the result…' : myRole === 'Viewer' ? 'Viewers can only read' : 'Message…'} disabled={myRole === 'Viewer'} maxLength={4000} value={text} onChange={(e) => setText(e.target.value)}
+                {gid != null && <button aria-label="Attach library item" title="Attach an item from the group library" className="p-1.5 text-gray-600 hover:text-primary" onClick={() => void openAttach()}><Paperclip className="h-5 w-5" /></button>}
+                <textarea rows={1} className={`${composer} max-h-28 min-h-[40px] min-w-0 flex-1 resize-none`} placeholder={myRole === 'Viewer' ? 'Viewers can only read' : 'Message…'} disabled={myRole === 'Viewer'} maxLength={4000} value={text} onChange={(e) => setText(e.target.value)}
                   onPaste={(e) => { const fs = Array.from(e.clipboardData.files); if (fs.length) { e.preventDefault(); void uploadFiles(fs) } }}
-                  onKeyDown={(e) => { if (e.key === 'Escape' && editing) { setEditing(null); setText('') } else if (e.key === 'Escape' && replyTo) setReplyTo(null); else if (e.key === 'ArrowUp' && !text) { const mine = [...msgs].reverse().find((x) => x.author_id === userId && !x.deleted_at && x.kind === 'text'); if (mine) act.edit(mine) } else if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void (mode === 'result' ? submitResult() : sendMsg()) } }} />
-                <button aria-label="Send" className="rounded-full bg-[linear-gradient(135deg,#7c3aed,#4f46e5)] p-2.5 text-white shadow-md transition-transform hover:scale-105 disabled:opacity-40 disabled:hover:scale-100" disabled={mode === 'result' ? !text.trim() : !text.trim() && attach.length === 0} onClick={() => void (mode === 'result' ? submitResult() : sendMsg())}><Send className="h-4 w-4" /></button>
+                  onKeyDown={(e) => { if (e.key === 'Escape' && editing) { setEditing(null); setText('') } else if (e.key === 'Escape' && replyTo) setReplyTo(null); else if (e.key === 'ArrowUp' && !text) { const mine = [...msgs].reverse().find((x) => x.author_id === userId && !x.deleted_at && x.kind === 'text'); if (mine) act.edit(mine) } else if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void (sendMsg()) } }} />
+                <button aria-label="Send" className="rounded-full bg-[linear-gradient(135deg,#7c3aed,#4f46e5)] p-2.5 text-white shadow-md transition-transform hover:scale-105 disabled:opacity-40 disabled:hover:scale-100" disabled={!text.trim() && attach.length === 0} onClick={() => void (sendMsg())}><Send className="h-4 w-4" /></button>
               </div>
             </>
           )}

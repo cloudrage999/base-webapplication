@@ -7,13 +7,14 @@ import { cn } from '@/lib/utils'
 import { Card, CardContent, CardHeader, SectionPill } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { InfoTip } from '@/components/ui/hint'
+import { PRODUCT_TABS } from '@/app/product'
 
 interface Row { id: number; username: string; role: string; is_active: boolean; hidden: string[] }
 interface Data { tabs: string[]; users: Row[] }
 
 const LABEL: Record<string, string> = {
-  dashboard: 'Dashboard', orders: 'Orders', marketView: 'Market View', generateOrders: 'Generate Orders', scenarios: 'Design Scenarios',
-  dbcompare: 'Database Compare', team: 'Team Workspace', configuration: 'Configuration', logs: 'Logs',
+  ...Object.fromEntries(PRODUCT_TABS.map((t) => [t.id, t.label])),
+  team: 'Team Workspace', logs: 'Logs',
 }
 
 /** Which main tabs each person sees. A click hides or shows one tab for one person, saved at once and applied in their open sessions. */
@@ -63,7 +64,7 @@ export function TabAccess() {
                 {rows.length === 0 && <tr><td colSpan={tabs.length + 1} className="py-6 text-center text-gray-500">No person found.</td></tr>}
                 {rows.map((u) => (
                   <tr key={u.id} className="border-t border-border">
-                    <td className="sticky start-0 bg-surface px-3 py-1.5 font-semibold text-gray-900" data-no-i18n>{u.username}{!u.is_active && <span className="ms-1 text-[10px] font-normal text-gray-400">inactive</span>}</td>
+                    <td className="sticky start-0 bg-surface px-3 py-1.5 font-semibold text-gray-900">{u.username}{!u.is_active && <span className="ms-1 text-[10px] font-normal text-gray-400">inactive</span>}</td>
                     {tabs.map((t) => {
                       const off = u.hidden.includes(t)
                       return (

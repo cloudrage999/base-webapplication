@@ -9,14 +9,13 @@ import App from './App'
 import { initTableFx } from '@/lib/tableFx'
 import { initFrameGuard } from '@/lib/frameGuard'
 import { queryClient } from '@/lib/queryClient'
+import '@/app/register'   // the product's registrations with the platform, before anything renders
 import { TooltipProvider } from '@/components/ui/tooltip'
-// Fonts at start-up: only what the default look uses (Manrope text, Sora headings, JetBrains Mono numbers, Vazirmatn for Persian).
+// Fonts at start-up: only what the default look uses (Manrope text, Sora headings, JetBrains Mono numbers).
 // The other Personalise fonts are loaded on demand by lib/fonts.ts (ensureFont), so their @font-face rules are not in the first CSS.
 import '@fontsource-variable/manrope'
 import '@fontsource-variable/sora'
 import '@fontsource-variable/jetbrains-mono'
-import '@fontsource-variable/vazirmatn'
-import { initLang, useLang } from '@/lib/i18n'
 import './index.css'
 
 // Port of main.js's global error handler (log-only, same as before).
@@ -24,7 +23,6 @@ window.addEventListener('error', (event) => {
   console.error('❌ Global error:', event.error)
 })
 
-initLang()
 
 // Pop-ups: every toast.success/.info/.warning/.error is drawn by <Notice> (a coloured icon chip, title, detail, optional action, a bar that
 // runs down with the time left). The same message never stacks (it refreshes in place), at most three are visible, success/info leave by
@@ -47,8 +45,7 @@ for (const k of ['success', 'info', 'warning', 'error'] as const) {
 }
 
 function LocalToaster() {
-  const fa = useLang((s) => s.lang === 'fa')
-  return <Toaster visibleToasts={3} gap={10} offset={{ bottom: 92, right: 16, left: 16 }} position={fa ? 'bottom-left' : 'bottom-right'} />
+  return <Toaster visibleToasts={3} gap={10} offset={{ bottom: 92, right: 16, left: 16 }} position="bottom-right" />
 }
 
 initTableFx()
@@ -69,10 +66,3 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
     </QueryClientProvider>
   </React.StrictMode>,
 )
-
-// Download the chosen 3D dashboard look while idle (the login page is still showing), so the gadget does not wait for it after sign-in.
-{
-  const idle: (f: () => void) => void = (window as unknown as { requestIdleCallback?: (f: () => void, o?: { timeout: number }) => void }).requestIdleCallback
-    ? (f) => (window as unknown as { requestIdleCallback: (f: () => void, o?: { timeout: number }) => void }).requestIdleCallback(f, { timeout: 300 }) : (f) => { window.setTimeout(f, 100) }
-  idle(() => { void import('@/features/dashboard/preloadHub').then((m) => m.preloadHub()).catch(() => undefined) })
-}

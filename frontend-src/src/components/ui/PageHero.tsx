@@ -1,8 +1,6 @@
 import type { ReactNode } from 'react'
 import type { LucideIcon } from 'lucide-react'
-import { Info } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { Tooltip } from '@/components/ui/tooltip'
 
 /** The header every big tab opens with: an icon tile, the title, one line of purpose, the main actions, optional live stat chips
  *  and a free area (steps, tabs). Colours come from the active theme's accent pair, so it follows every skin. */

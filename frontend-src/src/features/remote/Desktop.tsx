@@ -1,5 +1,5 @@
 // A Windows (RDP) or VNC desktop in the page: fits the space (the remote screen follows its size), keyboard and mouse,
-// clipboard both ways, Ctrl+Alt+Del, full screen, and drag & drop of files onto the "Market Simulator" drive of the session.
+// clipboard both ways, Ctrl+Alt+Del, full screen, and drag & drop of files onto the "App Base" drive of the session.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { ClipboardPaste, Expand, Keyboard, Loader2, Maximize2, Minimize2, Plug, PlugZap, Upload } from 'lucide-react'
@@ -131,7 +131,7 @@ export function Desktop({ serverId, serverName, protocol }: { serverId: number; 
       setUploads((u) => [...u, { name: f.name, size: f.size, sent: 0 }])
       try {
         await c.upload(f, (sent) => setUploads((u) => u.map((x) => (x.name === f.name ? { ...x, sent } : x))))
-        toast.success(`${f.name} is in the "Market Simulator" drive of the session`)
+        toast.success(`${f.name} is in the "App Base" drive of the session`)
         setUploads((u) => u.filter((x) => x.name !== f.name))
       } catch (e) {
         setUploads((u) => u.map((x) => (x.name === f.name ? { ...x, error: (e as Error).message } : x)))
@@ -146,7 +146,7 @@ export function Desktop({ serverId, serverName, protocol }: { serverId: number; 
           {state === 'connecting' ? <Loader2 className="h-3 w-3 animate-spin" /> : <span className={cn('h-2 w-2 rounded-full', state === 'connected' ? 'bg-emerald-500' : 'bg-slate-400')} />}
           {state === 'connected' ? `${protocol.toUpperCase()} · ${size.w}×${size.h}${scale < 1 ? ` · ${Math.round(scale * 100)}%` : ''} · ${fps ? `${fps} fps` : 'idle'}` : state === 'connecting' ? 'Connecting…' : 'Disconnected'}
         </span>
-        <span className="text-gray-500">Click the screen to type. {protocol === 'rdp' ? 'Drop files on it to put them in the “Market Simulator” drive.' : ''}</span>
+        <span className="text-gray-500">Click the screen to type. {protocol === 'rdp' ? 'Drop files on it to put them in the “App Base” drive.' : ''}</span>
         <span className="ms-auto flex flex-wrap items-center gap-1.5">
           <Button size="sm" variant="outline" disabled={state !== 'connected'} onClick={cad} title="Send Ctrl+Alt+Del"><Keyboard className="h-3.5 w-3.5" />Ctrl+Alt+Del</Button>
           <Button size="sm" variant="outline" disabled={state !== 'connected'} onClick={() => setClip((x) => ({ ...x, open: !x.open }))}><ClipboardPaste className="h-3.5 w-3.5" />Clipboard</Button>

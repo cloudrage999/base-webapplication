@@ -37,7 +37,7 @@ export const useAuthStore = create<AuthState>()(
         set({ authToken: null, userId: null, username: null, role: null, isAuthenticated: false }),
     }),
     {
-      name: 'marketsim-auth',
+      name: 'appbase-auth',
       storage: {
         getItem: () => {
           const authToken = localStorage.getItem('authToken')

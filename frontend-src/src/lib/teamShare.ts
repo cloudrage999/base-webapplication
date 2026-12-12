@@ -2,7 +2,8 @@ import { create } from 'zustand'
 import { BASE_URL } from './config'
 import { useAuthStore } from '@/store/auth'
 
-export type ShareKind = 'orders_file' | 'file' | 'scenario' | 'hub_config' | 'db_config' | 'note' | 'db_diff_report'
+/** A library kind: note, json, file, report, or one the product registered (app/registry.ts). */
+export type ShareKind = string
 
 /** What a tab wants to share. Small things pass `payload` (JSON); files / big exports pass `getBlob` (streamed, gzip at rest). */
 export interface ShareRequest {
@@ -13,6 +14,8 @@ export interface ShareRequest {
   getBlob?: () => Promise<Blob>
   filename?: string
   hint?: string                      // e.g. "Passwords are never shared"
+  /** Placeholder of the note field in the share dialog. */
+  notePlaceholder?: string
 }
 
 export interface LibItem {
@@ -25,8 +28,6 @@ interface TeamUi {
   share: ShareRequest | null
   openShare: (r: ShareRequest) => void
   closeShare: () => void
-  cfgImport: LibItem | null
-  openCfgImport: (i: LibItem | null) => void
   chatOpen: boolean
   setChatOpen: (v: boolean) => void
   chatTarget: { channel: string; seq: number } | null
@@ -37,16 +38,11 @@ export const useTeamUi = create<TeamUi>((set) => ({
   share: null,
   openShare: (share) => set({ share }),
   closeShare: () => set({ share: null }),
-  cfgImport: null,
-  openCfgImport: (cfgImport) => set({ cfgImport }),
   chatOpen: false,
   setChatOpen: (chatOpen) => set({ chatOpen }),
   chatTarget: null,
   openChat: (channel) => set({ chatOpen: true, chatTarget: channel ? { channel, seq: Date.now() } : null }),
 }))
-
-/** "Open in Orders": a tab puts a File here, the Orders tab picks it up exactly as if it had been chosen with the file picker. */
-export const useOrdersInbox = create<{ file: File | null; put: (f: File | null) => void }>((set) => ({ file: null, put: (file) => set({ file }) }))
 
 export const shareToTeam = (r: ShareRequest) => useTeamUi.getState().openShare(r)
 
@@ -60,7 +56,7 @@ export async function authedBlob(path: string): Promise<Blob> {
 export const fmtBytes = (n: number) => (n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(1)} KB` : n < 1073741824 ? `${(n / 1048576).toFixed(1)} MB` : `${(n / 1073741824).toFixed(2)} GB`)
 
 // The group the library shows first when no group is picked ("All my groups"): the one something was last shared to.
-const LIB_KEY = 'ms.libraryGroup'
+const LIB_KEY = 'appbase.libraryGroup'
 export function rememberLibraryGroup(gid: number | null | undefined): void {
   try { if (gid != null) localStorage.setItem(LIB_KEY, String(gid)) } catch { /* storage unavailable: the first group is shown */ }
 }

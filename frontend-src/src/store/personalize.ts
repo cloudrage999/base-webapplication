@@ -2,7 +2,6 @@ import { create } from 'zustand'
 import { useThemeStore } from './theme'
 import { IMAGE_CURSOR_IDS } from '@/lib/cursorArt'
 import { applyFonts, UI_FONTS, NUM_FONTS } from '@/lib/fonts'
-import { isVisualId, type VisualId } from '@/lib/hubLooks'
 import { isQuality, type Quality } from '@/lib/quality'
 
 // Per-user look & feel: pointer, accent colour, motion level, tab order, folded sections, dashboard block order.
@@ -42,7 +41,6 @@ interface Prefs {
   fontNum: string
   textSize: number                   // percent of the normal size: 90..120
   trail: string                      // pointer-trail effect id (lib/trails.ts): 'off' | ...
-  hubLook: VisualId                  // dashboard hub-link element look (lib/hubLooks.ts)
   clickFx: 'on' | 'off'              // little animations when you click with a picture pointer (wand sparkles, rabbit smile, lighter flame ...)
   quality: Quality                   // graphics quality of the 3D scenes: auto (from the GPU) | high | medium | low | flat (2D)
   ambient: 'on' | 'off'              // slowly drifting colour field behind every tab
@@ -60,10 +58,10 @@ export const DELAY_MIN = 0
 export const DELAY_MAX = 1500
 const delay = (v: unknown, d: number) => { const n = Number(v); return Number.isFinite(n) && v !== null && v !== '' ? Math.min(DELAY_MAX, Math.max(DELAY_MIN, Math.round(n))) : d }
 
-const DEFAULTS: Prefs = { cursor: 'system', cursorSize: 44, accent: 'violet', motion: 'full', fx: 'rich', fontUi: 'default', fontHead: 'default', fontNum: 'default', textSize: 100, trail: 'off', hubLook: 'systems', quality: 'auto', clickFx: 'on', ambient: 'on', tabDelay: TAB_DELAY_DEFAULT, subTabDelay: SUBTAB_DELAY_DEFAULT, tabOrder: [], blockOrder: {}, folds: {} }
+const DEFAULTS: Prefs = { cursor: 'system', cursorSize: 44, accent: 'violet', motion: 'full', fx: 'rich', fontUi: 'default', fontHead: 'default', fontNum: 'default', textSize: 100, trail: 'off', quality: 'auto', clickFx: 'on', ambient: 'on', tabDelay: TAB_DELAY_DEFAULT, subTabDelay: SUBTAB_DELAY_DEFAULT, tabOrder: [], blockOrder: {}, folds: {} }
 
 let uid = 'anon'
-const keyOf = () => `marketSimPersonalize_v1:${uid}`
+const keyOf = () => `appbase.personalize_v1:${uid}`
 
 function load(): Prefs {
   try {
@@ -79,7 +77,6 @@ function load(): Prefs {
       fontNum: NUM_FONTS.some((f) => f.id === p.fontNum) ? p.fontNum : 'default',
       textSize: [90, 100, 110, 120].includes(p.textSize) ? p.textSize : 100,
       trail: typeof p.trail === 'string' ? p.trail : 'off',
-      hubLook: isVisualId(p.hubLook) ? p.hubLook : (() => { try { const o = localStorage.getItem('ms.hubVisual'); return isVisualId(o) ? o : 'systems' } catch { return 'systems' } })(),
       clickFx: p.clickFx === 'off' ? 'off' : 'on',
       quality: isQuality(p.quality) ? p.quality : 'auto',
       ambient: p.ambient === 'off' ? 'off' : 'on',
@@ -136,8 +133,8 @@ interface PState extends Prefs {
 
 export const usePersonalize = create<PState>((set, get) => {
   const save = () => {
-    const { cursor, cursorSize, accent, motion, fx, fontUi, fontHead, fontNum, textSize, trail, hubLook, quality, clickFx, ambient, tabDelay, subTabDelay, tabOrder, blockOrder, folds } = get()
-    try { localStorage.setItem(keyOf(), JSON.stringify({ cursor, cursorSize, accent, motion, fx, fontUi, fontHead, fontNum, textSize, trail, hubLook, quality, clickFx, ambient, tabDelay, subTabDelay, tabOrder, blockOrder, folds })) } catch { /* private mode */ }
+    const { cursor, cursorSize, accent, motion, fx, fontUi, fontHead, fontNum, textSize, trail, quality, clickFx, ambient, tabDelay, subTabDelay, tabOrder, blockOrder, folds } = get()
+    try { localStorage.setItem(keyOf(), JSON.stringify({ cursor, cursorSize, accent, motion, fx, fontUi, fontHead, fontNum, textSize, trail, quality, clickFx, ambient, tabDelay, subTabDelay, tabOrder, blockOrder, folds })) } catch { /* private mode */ }
   }
   return {
     ...load(),

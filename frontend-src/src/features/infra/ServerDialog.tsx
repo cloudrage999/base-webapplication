@@ -7,7 +7,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { PasswordInput } from '@/components/ui/password-input'
-import { Seg } from '@/features/dbcompare/ui'
+import { Seg } from '@/components/ui/kit'
 import { cn } from '@/lib/utils'
 import { infra, type ServerRow, type TestResult } from './api'
 

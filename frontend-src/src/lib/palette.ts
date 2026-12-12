@@ -21,7 +21,7 @@ export function useIsDark(): boolean {
   return useThemeStore((s) => s.isDark)
 }
 
-/** Status of a hub message type, shared by every view. */
+/** Status colours (accepted / rejected / executed / pending), shared by every view. */
 export function statusOfMessageType(t: string): StatusKey | null {
   if (t === '0172') return 'accepted'
   if (t === '0144' || t === '0147' || t === '0182') return 'rejected'

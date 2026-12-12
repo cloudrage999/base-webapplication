@@ -11,7 +11,7 @@ import { ctxMenu } from '@/components/ui/context-menu'
 
 const ICON: Record<string, typeof Bell> = { mention: AtSign, assignment: ListTodo, share: Link2, comment: MessageSquare }
 
-export function NotificationsPane({ onOpen }: { onOpen: (type: 'thread' | 'task', id: number) => void }) {
+export function NotificationsPane({ onOpen }: { onOpen: (type: 'thread', id: number) => void }) {
   const inv = useInvalidateWs()
   const poll = useTabPoll(30000)
   const [unreadOnly, setUnreadOnly] = useState(false)
@@ -21,7 +21,7 @@ export function NotificationsPane({ onOpen }: { onOpen: (type: 'thread' | 'task'
   const unread = q.data?.unread ?? 0
   const open = (n: Notification) => {
     if (!n.is_read) read.mutate({ ids: [n.id] })
-    if (n.ref_type === 'thread' || n.ref_type === 'task') onOpen(n.ref_type, n.ref_id!)
+    if (n.ref_type === 'thread') onOpen(n.ref_type, n.ref_id!)
   }
   return (
     <Card><CardContent>
@@ -38,7 +38,7 @@ export function NotificationsPane({ onOpen }: { onOpen: (type: 'thread' | 'task'
           const Icon = ICON[n.kind] ?? FileText
           return (
             <li key={n.id} {...ctxMenu(() => [
-              (n.ref_type === 'thread' || n.ref_type === 'task') && { label: 'Open', icon: Icon, onSelect: () => open(n) },
+              n.ref_type === 'thread' && { label: 'Open', icon: Icon, onSelect: () => open(n) },
               !n.is_read && { label: 'Mark as read', icon: CheckCheck, onSelect: () => read.mutate({ ids: [n.id] }) },
               { label: 'Mark all as read', icon: CheckCheck, disabled: !unread, separatorBefore: true, onSelect: () => read.mutate({ all: true }) },
             ])}>

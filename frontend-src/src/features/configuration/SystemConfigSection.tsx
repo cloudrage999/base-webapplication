@@ -1,64 +1,22 @@
-import { useEffect, useRef, useState } from 'react'
+import { InfoTip } from '@/components/ui/hint'
+import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import {
-  CheckCircle2,
-  Copy,
-  Database,
-  Download,
-  Pencil,
-  Plug,
-  Plus,
-  Server,
-  Settings2,
-  Trash2,
-  Unplug,
-  Upload,
-  XCircle,
-  SlidersHorizontal,
-} from 'lucide-react'
+import { Pencil, Settings2 } from 'lucide-react'
 import { apiFetch } from '@/lib/api'
-import { alertDialog, confirmDialog } from '@/store/confirm'
-import { useAuthStore } from '@/store/auth'
-import { useSessionStore } from '@/store/session'
-import { logOperation } from '@/store/oplog'
-import { noteLocalDisconnect, refreshSessionInfo } from '@/lib/session-sync'
-import { queryClient } from '@/lib/queryClient'
-import { wsManager } from '@/lib/websocket'
-import { shareToTeam } from '@/lib/teamShare'
-import { Share2 } from 'lucide-react'
-import { downloadJson, sanitizeFilename } from '@/lib/export'
 import { Card, CardContent, CardHeader, SectionPill } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Badge } from '@/components/ui/badge'
-import { Checkbox } from '@/components/ui/checkbox'
 import { PasswordInput } from '@/components/ui/password-input'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog'
-import { TestResultDialog } from './TestResultDialog'
-import type {
-  DbClientInfo,
-  DbConfig,
-  DbConfigListResponse,
-  DbConfigPayload,
-  DbTestResponse,
-  HubConfig,
-  HubConfigDetail,
-  HubConfigPayload,
-  HubTestConnectionResult,
-  SessionCreateResponse,
-  SessionEndResponse,
-  SystemConfigListResponse,
-  SystemConfigRow,
-} from '@/types/api'
+import type { SystemConfigListResponse, SystemConfigRow } from '@/types/api'
 
 
 export function keyTone(key: string) {
   const k = key.toUpperCase()
   if (k.startsWith('REDIS')) return { label: 'Redis', bar: 'bg-rose-500', chip: 'bg-rose-100 text-rose-700' }
-  if (k.startsWith('KAFKA')) return { label: 'Kafka', bar: 'bg-amber-500', chip: 'bg-amber-100 text-amber-700' }
-  if (k.startsWith('MMTP')) return { label: 'MMTP', bar: 'bg-indigo-500', chip: 'bg-indigo-100 text-indigo-700' }
+  if (k.startsWith('SESSION') || k.includes('PASSWORD') || k.includes('LOGIN') || k.startsWith('MFA')) return { label: 'Sign-in', bar: 'bg-indigo-500', chip: 'bg-indigo-100 text-indigo-700' }
   if (k.includes('CAPTCHA')) return { label: 'Captcha', bar: 'bg-teal-500', chip: 'bg-teal-100 text-teal-700' }
   if (k.includes('AUDIT') || k.includes('LOG')) return { label: 'Audit', bar: 'bg-sky-500', chip: 'bg-sky-100 text-sky-700' }
   return { label: 'System', bar: 'bg-violet-500', chip: 'bg-violet-100 text-violet-700' }
@@ -76,6 +34,7 @@ export function InfraSecretsSection() {
         <SectionPill icon={Settings2} color="pink" className="mb-0">
           Infrastructure secrets (status only)
         </SectionPill>
+        <InfoTip text={INFO} />
       </CardHeader>
       <CardContent>
         {error && <p className="p-3 text-center text-danger">{(error as Error).message}</p>}
@@ -256,9 +215,3 @@ export function SystemConfigSection() {
     </Card>
   )
 }
-
-// ============================================================
-// Shared: export item-selection dialog (used by both Hub and DB
-// Configuration's Export button)
-// ============================================================
-

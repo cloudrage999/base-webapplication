@@ -4,7 +4,8 @@ import { Badge } from '@/components/ui/badge'
 import { cn } from '@/lib/utils'
 import { ExternalLink } from 'lucide-react'
 import { canOpen, openTarget } from '@/lib/openTarget'
-import { TARGET_LABEL, type Member, type Priority, type Thread, type Evidence } from './api'
+import { libraryKind, threadTarget } from '@/app/registry'
+import type { Member, Thread } from './api'
 
 export function Empty({ children }: { children: ReactNode }) {
   return <p className="py-6 text-center text-sm text-gray-500">{children}</p>
@@ -30,29 +31,19 @@ export function RoleBadge({ role }: { role: string }) {
   return <Badge variant={v}>{role}</Badge>
 }
 
-export function PriorityBadge({ p }: { p: Priority }) {
-  const v = p === 'urgent' ? 'danger' : p === 'high' ? 'warning' : p === 'med' ? 'info' : 'neutral'
-  return <Badge variant={v}>{p}</Badge>
-}
-
 export const fmtT = (s: number | null | undefined) => (s === null || s === undefined ? '' : `${Number(s.toFixed(2))}s`)
 
-/** "Target chip": what a discussion/evidence link points at. */
-/** What a discussion or a piece of evidence points at; a click opens it (asset: download, scenario / run / comparison: its page). */
+/** What a discussion points at; a click opens it (an asset downloads; a product item opens where its type says). */
 export function TargetChip({ t, label }: { t: Pick<Thread, 'target_type' | 'target_ref' | 't_from_s' | 't_to_s'>; label?: string }) {
   const range = t.target_type === 'time_range' ? ` ${fmtT(t.t_from_s)}–${fmtT(t.t_to_s)}` : ''
   const target = { type: t.target_type, ref: t.target_ref, label }
-  const text = <>{TARGET_LABEL[t.target_type] ?? t.target_type}{label ? `: ${label}` : t.target_ref ? ` ${t.target_ref}` : ''}{range}</>
+  const text = <>{t.target_type === 'asset' ? 'Asset' : threadTarget(t.target_type).label}{label ? `: ${label}` : t.target_ref ? ` ${t.target_ref}` : ''}{range}</>
   const cls = 'inline-flex max-w-full items-center gap-1 truncate rounded-full border border-border bg-muted px-2 py-0.5 text-[11px] font-semibold text-gray-700'
   if (canOpen(target)) return (
     <button type="button" onClick={() => void openTarget(target)} title={t.target_type === 'asset' ? 'Download this asset' : 'Open it'}
       className={cn(cls, 'transition hover:border-primary/50 hover:bg-primary/10 hover:text-primary')}>{text}<ExternalLink className="h-3 w-3 shrink-0 opacity-60" /></button>
   )
   return <span className={cls} title={`${t.target_type} ${t.target_ref ?? ''}`}>{text}</span>
-}
-
-export function EvidenceChip({ e }: { e: Evidence }) {
-  return <TargetChip t={{ target_type: e.type, target_ref: e.ref, t_from_s: e.t_from_s ?? null, t_to_s: e.t_to_s ?? null }} label={e.label} />
 }
 
 /** Comment text with @mentions of real members highlighted. */
@@ -123,5 +114,16 @@ export function MentionBox({ value, onChange, members, placeholder, max = 4000, 
       )}
       <div className="mt-0.5 text-end text-[10px] text-gray-400">{value.length}/{max} · Ctrl+Enter to send · @ to mention</div>
     </div>
+  )
+}
+
+/** The coloured tile of a library kind (its icon and gradient come from the registry). */
+export function KindIcon({ kind, size = 'md' }: { kind: string; size?: 'sm' | 'md' }) {
+  const k = libraryKind(kind)
+  const I = k.icon
+  return (
+    <span className={cn('grid shrink-0 place-items-center bg-gradient-to-br text-white shadow-sm', k.tone, size === 'sm' ? 'h-6 w-6 rounded-md' : 'h-9 w-9 rounded-xl')} title={k.label}>
+      <I className={size === 'sm' ? 'h-3.5 w-3.5' : 'h-4.5 w-4.5'} aria-hidden />
+    </span>
   )
 }

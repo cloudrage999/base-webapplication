@@ -1,67 +1,42 @@
 import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { X, ChevronLeft, ChevronRight, Compass } from 'lucide-react'
 import { useTabsStore, type TabId } from '@/store/tabs'
-import { englishText } from '@/lib/i18n'
 import { useTourStore } from '@/store/tour'
+import { PRODUCT_TOURS } from '@/app/product'
 
-interface Step { title: string; text: string; sel?: string; find?: RegExp }
+export interface Step { title: string; text: string; sel?: string; find?: RegExp }
 
 // Each tab's tour: where to look (a CSS selector, or a regex over the headings / buttons / labels inside the tab) and ONE short sentence
 // on what it is for. Detail lives in tooltips, not here. A step whose target is not on screen (admin-only, collapsed) is shown centred.
 const COMMON: Step[] = [
   { sel: '[data-tour="nav"]', title: 'Sections', text: 'Switch between the parts of the app here. Drag a tab, or press Alt+↑/↓, to reorder it.' },
-  { sel: '[data-tour="personalise"]', title: 'Personalise and tour', text: 'Colours, pointer, language and the Quick tour of the section you are in all live here. Press ? for the keyboard shortcuts.' },
-  { sel: '[data-tour="personalise"]', title: 'Personalise', text: 'Theme, light or dark, effects and density. Choose Flat effects on slow computers.' },
-  { sel: '[data-tour="profile"]', title: 'Your profile', text: 'Your name, picture and groups. Same page as Team workspace → Me & settings.' },
+  { sel: '[data-tour="personalise"]', title: 'Personalise and tour', text: 'Colours, pointer, effects and the Quick tour of the section you are in all live here. Press ? for the keyboard shortcuts.' },
+  { sel: '[data-tour="profile"]', title: 'Your profile', text: 'Your name, picture and groups. Same page as Team Workspace → Me & settings.' },
 ]
 const TOURS: Partial<Record<TabId, Step[]>> = {
-  dashboard: [
-    { find: /systems operational|connecting|degraded|outage|healthy/i, title: 'Platform health', text: 'One verdict for everything: green is fine, amber is connecting, red needs you.' },
-    { find: /live traffic/i, title: 'Live traffic', text: 'Orders flow left to right, responses come back. A still river means nothing is moving.' },
-    { find: /hub link|sender/i, title: 'Link status', text: 'The same health as a list, with the reason when something is down.' },
-  ],
-  orders: [
-    { sel: '[data-tour="status"]', title: 'Connect first', text: 'Orders go through a hub session. Pick your hub and connect; both lights must turn green.' },
-    { find: /load file/i, title: 'Load orders', text: 'Choose a text file with one order message per line.' },
-    { find: /send/i, title: 'Send', text: 'Send everything or a range. You can stop at any moment.' },
-    { find: /order history/i, title: 'History', text: 'Every order and its state. Click a row to inspect the request and responses.' },
-  ],
-  marketView: [
-    { find: /isin|instrument/i, title: 'Pick an instrument', text: 'Type an ISIN and press Load to see its order book.' },
-    { find: /order book/i, title: 'Order book', text: 'Sells above, buys below, best prices meet in the middle. Click a row for its database record.' },
-    { find: /charts/i, title: 'Charts', text: 'Second tab: liquidity, depth, price history and candles, each in 2D or 3D. History is kept in your browser while the page is open.' },
-  ],
-  generateOrders: [
-    { find: /targets/i, title: 'Build an order set', text: 'Step 1 picks instrument, side and accounts; step 2 sets the fields and generates.' },
-    { find: /generate/i, title: 'Generate', text: 'Set how many, press Generate, then download, open in Orders or share the file.' },
-    { find: /advanced/i, title: 'Advanced', text: 'Build or read single messages by hand, then send them to the hub.' },
-  ],
-  scenarios: [
-    { sel: '[data-tour="scn-step-1"]', title: 'Record', text: 'Connect a hub, press Record, send orders as usual, then finish: the recording becomes a scenario.' },
-    { sel: '[data-tour="scn-step-2"]', title: 'Run again', text: 'Repeat the same orders on the simulator or the real hub.' },
-    { sel: '[data-tour="scn-step-3"]', title: 'Compare', text: 'Put two runs side by side to spot a regression.' },
+  home: [
+    { find: /good (morning|afternoon|evening|night)/i, title: 'Home', text: 'Where you start: shortcuts, your recent account activity and, for administrators, the system at a glance.' },
+    { find: /needs attention/i, title: 'Needs attention', text: 'The newest warnings from the audit log. "All quiet" means there is nothing to do.' },
+    { find: /your recent activity/i, title: 'Your activity', text: 'Your own sign-ins and account changes. If something here was not you, change your password.' },
   ],
   team: [
-    { find: /overview/i, title: 'Team workspace', text: 'Everything you do with colleagues, in a few sections.' },
+    { find: /overview/i, title: 'Team Workspace', text: 'Everything you do with colleagues, in a few sections.' },
     { find: /chat/i, title: 'Chat', text: 'Messages and files for your groups and people.' },
     { find: /group/i, title: 'Groups', text: 'What you share goes to a group; your role decides what you may do.' },
-    { find: /library/i, title: 'Library', text: 'Shared files, scenarios and configs. Import them into your own session.' },
-    { find: /tasks|discussions/i, title: 'Tasks and discussions', text: 'Hand out work and talk about a scenario or run.' },
+    { find: /library/i, title: 'Library', text: 'Shared files, notes and reports. Open or download them in one click.' },
+    { find: /discussions/i, title: 'Discussions', text: 'Talk about one thing at a time, with @mentions and replies.' },
     { find: /me & settings|profile/i, title: 'Me & settings', text: 'Your profile, storage use, and backup and restore.' },
   ],
   monitoring: [
-    { find: /at a glance|telemetry/i, title: 'At a glance', text: 'The few numbers that matter: delay, rejects and CPU, RAM, disk, Redis. Red means act.' },
-    { find: /your hub session/i, title: 'Your session', text: 'Delay and throughput of your own hub session over the last minutes.' },
-    { find: /deep dive/i, title: 'Deep dive', text: 'Hub metrics, container table and per-user figures for troubleshooting. Live is enough for daily checks.' },
-    { find: /data stores|queues/i, title: 'Services', text: 'Redis, Postgres, Redpanda and the response queue. A growing queue means the app is behind the hub.' },
+    { find: /at a glance/i, title: 'At a glance', text: 'Containers, alerts, event-loop delay and people online, plus CPU, RAM, disk and Redis. Red means act.' },
+    { find: /deep dive/i, title: 'Deep dive', text: 'Per-container table and data-store figures for troubleshooting. Live is enough for daily checks.' },
   ],
   configuration: [
-    { find: /hub/i, title: 'Hub', text: 'Address, ports and user names of the sender and receiver sessions.' },
-    { find: /system/i, title: 'System settings', text: 'Admin only: limits, polling and captcha. Infrastructure secrets, the next tab, hold the keys and passwords.' },
-    { find: /oracle|database/i, title: 'Oracle database', text: 'Used by Market View and the instrument search. Test before you save.' },
+    { find: /system/i, title: 'System settings', text: 'Limits, sign-in rules and captcha, applied at once. Infrastructure secrets, the next tab, hold the keys and passwords.' },
   ],
-  admin: [{ find: /user/i, title: 'Administration', text: 'Create users, reset passwords, end sessions and tune system limits.' }],
-  logs: [{ find: /all severities|auto-refresh/i, title: 'Operation log', text: 'What the app did on your behalf, newest first. Filter by level.' }],
+  admin: [{ find: /user/i, title: 'Administration', text: 'Create users, reset passwords, decide who sees which tab, and end sessions.' }],
+  logs: [{ find: /all severities|auto-refresh/i, title: 'Logs', text: 'What happened and who did it, newest first. Filter by level, person or event.' }],
+  ...PRODUCT_TOURS,
 }
 
 function locate(panel: HTMLElement | null, s: Step): HTMLElement | null {
@@ -69,11 +44,11 @@ function locate(panel: HTMLElement | null, s: Step): HTMLElement | null {
   if (!panel || !s.find) return panel
   const cands = panel.querySelectorAll<HTMLElement>('h1,h2,h3,h4,button,label,legend,[role=tab]')
   for (const el of cands) {
-    if (el.offsetParent !== null && s.find.test(englishText(el))) return (el.closest('.card-neo, [class*="rounded-2xl"], [class*="rounded-xl"]') as HTMLElement) ?? el
+    if (el.offsetParent !== null && s.find.test((el.textContent ?? ''))) return (el.closest('.card-neo, [class*="rounded-2xl"], [class*="rounded-xl"]') as HTMLElement) ?? el
   }
   // Some screens (the dashboard) label their cards with plain divs/spans rather than headings: look at short text leaves too.
   for (const el of panel.querySelectorAll<HTMLElement>('div,span,p')) {
-    if (Array.from(el.children).every((c) => c.tagName.toLowerCase() === 'svg') && el.offsetParent !== null && el.textContent && el.textContent.length < 60 && s.find.test(englishText(el)))
+    if (Array.from(el.children).every((c) => c.tagName.toLowerCase() === 'svg') && el.offsetParent !== null && el.textContent && el.textContent.length < 60 && s.find.test((el.textContent ?? '')))
       return (el.closest('.card-neo, [class*="rounded-2xl"], [class*="rounded-xl"]') as HTMLElement) ?? el
   }
   return null

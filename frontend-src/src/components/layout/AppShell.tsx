@@ -6,30 +6,11 @@ import type { Profile } from '@/features/workspace/ProfilePane'
 import { TabIdContext } from '@/lib/tabActive'
 import { ErrorBoundary } from '@/components/ui/ErrorBoundary'
 import { lazy, memo, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import {
-  LayoutDashboard,
-  ArrowLeftRight,
-  CandlestickChart,
-  WandSparkles,
-  SlidersHorizontal,
-  ShieldCheck,
-  ScrollText,
-  Clapperboard,
-  DatabaseZap,
-  Users,
-  Activity,
-  ChartLine,
-  LogOut,
-  Sparkles,
-  Rows3,
-  Wind,
-  Palette,
-  SunMoon,
-} from 'lucide-react'
+import { House, SlidersHorizontal, ShieldCheck, ScrollText, Users, Activity, LogOut, Sparkles, Palette, SunMoon } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useHoverSwitch } from '@/lib/hoverSwitch'
 import { useAuthStore } from '@/store/auth'
-import { useSessionStore } from '@/store/session'
+import { PRODUCT, PRODUCT_TABS } from '@/app/product'
 import { useThemeStore } from '@/store/theme'
 import { useCommandsStore } from '@/store/commands'
 import { useTeamNav } from '@/store/teamNav'
@@ -43,7 +24,6 @@ import { wsManager } from '@/lib/websocket'
 import { TeamDialogs } from '@/components/team/TeamDialogs'
 import { ReportViewerHost } from '@/components/team/ReportViewer'
 import { ChatBubble } from '@/components/team/ChatBubble'
-import { bootstrapSession, registerSessionSync } from '@/lib/session-sync'
 import { useTabsStore, type TabId } from '@/store/tabs'
 import { queryClient } from '@/lib/queryClient'
 import { apiFetch } from '@/lib/api'
@@ -53,37 +33,27 @@ import { useShortcuts } from '@/lib/useShortcuts'
 import { ConfirmDialogHost } from './ConfirmDialogHost'
 import { ContextMenuHost } from '@/components/ui/context-menu'
 import { useTeamUi } from '@/lib/teamShare'
-import { StatusBar } from './StatusBar'
 import { CommandPalette, ShortcutsHelp } from './CommandPalette'
 import { useTourStore } from '@/store/tour'
 import { useEver } from '@/lib/useEver'
-// Orders stays eager on purpose: it must be mounted from login so WebSocket
-// responses keep being counted while you sit on another tab (see below).
-import { OrdersTab } from '@/features/orders/OrdersTab'
 import { initSvgStepping, syncAllPanelAnimations } from '@/lib/svgPause'
 
 // Every other tab is a separate chunk loaded on first visit (and prefetched
 // when the browser is idle), instead of one 845 KB bundle parsed up front.
 const lazyTab = <T extends Record<string, React.ComponentType<any>>>(load: () => Promise<T>, name: keyof T) =>
   lazy(() => load().then((m) => ({ default: m[name] as React.ComponentType<any> })))
-const loaders = {
-  dashboard: () => import('@/features/dashboard/DashboardTab'),
+const loaders: Record<string, () => Promise<Record<string, React.ComponentType<any>>>> = {
+  home: () => import('@/features/home/HomeTab'),
   logs: () => import('@/features/logs/LogsTab'),
   admin: () => import('@/features/admin/AdminTab'),
   configuration: () => import('@/features/configuration/ConfigurationTab'),
-  marketView: () => import('@/features/marketview/MarketViewTab'),
-  generateOrders: () => import('@/features/generateorders/GenerateOrdersTab'),
   monitoring: () => import('@/features/monitoring/MonitoringTab'),
-  scenarios: () => import('@/features/scenarios/ScenariosTab'),
-  dbcompare: () => import('@/features/dbcompare/DbCompareTab'),
   team: () => import('@/features/workspace/WorkspaceTab'),
+  ...Object.fromEntries(PRODUCT_TABS.map((t) => [t.id, t.load])),
 }
 // Tab chunks are fetched ahead of the first click: when the browser is idle (one at a time, so start-up is never slowed) and
 // the moment the pointer or keyboard reaches a tab button. A click then finds the code already there.
-const TAB_LOADER: Record<string, (() => Promise<unknown>) | undefined> = {
-  dashboard: loaders.dashboard, logs: loaders.logs, admin: loaders.admin, configuration: loaders.configuration,
-  marketView: loaders.marketView, generateOrders: loaders.generateOrders, monitoring: loaders.monitoring, scenarios: loaders.scenarios, dbcompare: loaders.dbcompare, team: loaders.team,
-}
+const TAB_LOADER: Record<string, (() => Promise<unknown>) | undefined> = loaders
 const warmed = new Set<string>()
 const warmTab = (id: string) => { if (!warmed.has(id) && TAB_LOADER[id]) { warmed.add(id); void TAB_LOADER[id]!().catch(() => warmed.delete(id)) } }
 const idle = (fn: () => void) => {
@@ -104,16 +74,13 @@ const Pane = memo(function Pane({ C, active }: { C: React.ComponentType<any>; ac
   return active === undefined ? <C /> : <C active={active} />
 })
 
-const DashboardTab = lazyTab(loaders.dashboard, 'DashboardTab')
+const HomeTab = lazyTab(loaders.home, 'HomeTab')
 const LogsTab = lazyTab(loaders.logs, 'LogsTab')
 const AdminTab = lazyTab(loaders.admin, 'AdminTab')
 const ConfigurationTab = lazyTab(loaders.configuration, 'ConfigurationTab')
-const MarketViewTab = lazyTab(loaders.marketView, 'MarketViewTab')
-const GenerateOrdersTab = lazyTab(loaders.generateOrders, 'GenerateOrdersTab')
 const MonitoringTab = lazyTab(loaders.monitoring, 'MonitoringTab')
-const ScenariosTab = lazyTab(loaders.scenarios, 'ScenariosTab')
-const DbCompareTab = lazyTab(loaders.dbcompare, 'DbCompareTab')
 const WorkspaceTab = lazyTab(loaders.team, 'WorkspaceTab')
+const PRODUCT_PANES = PRODUCT_TABS.map((t) => ({ ...t, C: lazyTab(t.load, t.component) }))
 
 function TabFallback() {
   return (
@@ -125,19 +92,17 @@ function TabFallback() {
   )
 }
 
-const TABS: { id: TabId; label: string; icon: typeof LayoutDashboard; adminOnly?: boolean; remote?: boolean; letter: string }[] = [
-  { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, letter: 'd' },
-  { id: 'orders', label: 'Orders', icon: ArrowLeftRight, letter: 'o' },
-  { id: 'marketView', label: 'Market View', icon: CandlestickChart, letter: 'v' },
-  { id: 'generateOrders', label: 'Generate Orders', icon: WandSparkles, letter: 'g' },
-  { id: 'scenarios', label: 'Design Scenarios', icon: Clapperboard, letter: 's' },
-  { id: 'dbcompare', label: 'Database Compare', icon: DatabaseZap, letter: 'b' },
+// Home first, then the product's own tabs, then the platform's.
+const TABS: { id: TabId; label: string; icon: typeof House; adminOnly?: boolean; letter: string }[] = [
+  { id: 'home', label: 'Home', icon: House, letter: 'h' },
+  ...PRODUCT_TABS.map((t) => ({ id: t.id, label: t.label, icon: t.icon, adminOnly: t.adminOnly, letter: t.letter })),
   { id: 'team', label: 'Team Workspace', icon: Users, letter: 't' },
   { id: 'monitoring', label: 'Monitoring', icon: Activity, adminOnly: true, letter: 'm' },
-  { id: 'configuration', label: 'Configuration', icon: SlidersHorizontal, letter: 'c' },
+  { id: 'configuration', label: 'Configuration', icon: SlidersHorizontal, adminOnly: true, letter: 'c' },
   { id: 'admin', label: 'Admin Panel', icon: ShieldCheck, adminOnly: true, letter: 'a' },
   { id: 'logs', label: 'Logs', icon: ScrollText, letter: 'l' },
 ]
+const ACTIVE_KEY = 'appbase.activeTab'
 
 export function AppShell() {
   const role = useAuthStore((s) => s.role)
@@ -148,46 +113,22 @@ export function AppShell() {
   const setHiddenTabs = useCallback((h: string[]) => { setHiddenTabsRaw(h); try { localStorage.setItem(hiddenKey, JSON.stringify(h)) } catch { /* kept for this visit */ } }, [hiddenKey])
   const teamUnread = useWsUnread()   // badge on the Team tab; polls every 30 s only while the window is visible
   // Survives a hard refresh (Ctrl+Shift+R): the tab you were on is restored
-  // instead of always dropping back to Dashboard. Guarded so a non-admin
+  // instead of always dropping back to Home. Guarded so a non-admin
   // can never restore straight into the admin-only tab.
   const teamSub = useTeamNav((x) => x.sub)
   const [activeTab, setActiveTab] = useState<TabId>(() => {
     try {
       const fromUrl = new URLSearchParams(window.location.search).get('tab') as TabId | null   // "open in new tab" links carry ?tab=
       if (fromUrl && TABS.some((t) => t.id === fromUrl && (!t.adminOnly || useAuthStore.getState().role === 'admin'))) return fromUrl
-      const saved = sessionStorage.getItem('marketSimActiveTab') as TabId | null
+      const saved = sessionStorage.getItem(ACTIVE_KEY) as TabId | null
       if (saved && TABS.some((t) => t.id === saved && (!t.adminOnly || useAuthStore.getState().role === 'admin'))) return saved
     } catch {
       /* private mode -- fall through to default */
     }
-    return 'dashboard'
+    return 'home'
   })
-  // BUG FIX (2026-09): every tab used to be conditionally RENDERED --
-  // `{activeTab === 'x' && <XTab/>}` -- combined with an AnimatePresence
-  // keyed on activeTab that fully exited the old panel before mounting
-  // the new one. That meant every single tab switch: (1) unmounted the
-  // previous tab's whole component tree, throwing away its React state
-  // and forcing every one of its queries to refetch from scratch on the
-  // next visit (the loading-spinner flash), and (2) waited for an exit
-  // animation to finish before the new content existed at all (the
-  // blink), then popped in a freshly-built DOM tree at a possibly
-  // different height (the jump/jank). The old vanilla-JS app never had
-  // this problem because it built every tab's DOM ONCE at login and
-  // just toggled a CSS class to show/hide it (see the old logs.js's own
-  // comments -- Logs was the one tab that rebuilt on every visit, and
-  // that alone was enough to cause "the tab shakes for a second").
-  // Fixed here the same way: once a tab has been visited, it's added to
-  // `mountedTabs` and never removed, so its component stays alive
-  // (state + query cache intact) and switching is a pure CSS
-  // show/hide with nothing to refetch or remount.
-  //
-  // PARITY: 'orders' is mounted from the start (not lazily on first visit).
-  // The legacy app built the Orders panel once at login, so WebSocket
-  // responses, stats, the Real-time Flow chart and the Operation Log kept
-  // updating while you were on another tab -- a lazily-mounted Orders tab
-  // would silently miss everything that happened before its first visit
-  // (e.g. responses arriving while you sat on Configuration after Connect).
-  const [mountedTabs, setMountedTabs] = useState<Set<TabId>>(() => new Set<TabId>(['dashboard', 'orders', activeTab]))
+  // Once visited, a tab stays mounted (state and query cache intact); switching is a pure show/hide with nothing to refetch.
+  const [mountedTabs, setMountedTabs] = useState<Set<TabId>>(() => new Set<TabId>(['home', activeTab]))
 
   // Publish the active tab so individual tabs can re-sync when switched TO
   // (port of the legacy `tabSwitched` event -- see lib/useTabActivation.ts).
@@ -198,13 +139,7 @@ export function AppShell() {
   useEffect(() => { syncAllPanelAnimations() }, [activeTab, mountedTabs])
   useEffect(() => { initSvgStepping() }, [])
 
-  // Port of the legacy per-visit refresh (ui.js switchTab + each tab's
-  // 'tabSwitched' listener): every time a tab is switched TO, its data is
-  // re-read instead of showing whatever it fetched on first mount. Tabs here
-  // stay mounted (CSS show/hide), so without this a tab like Dashboard,
-  // Logs, Admin or Configuration would keep stale data until its own poll.
-  // Orders re-syncs itself (see OrdersTab's useTabActivation); Market View is
-  // gated by its `active` prop and Orders/Generate Orders need no refetch.
+  // Every time a tab is switched TO, its main data is read again instead of showing what it fetched on first mount.
   const firstActiveRender = useRef(true)
   useEffect(() => {
     if (firstActiveRender.current) {
@@ -212,10 +147,9 @@ export function AppShell() {
       return
     }
     const keysByTab: Partial<Record<TabId, string[][]>> = {
-      dashboard: [['dashboard-status'], ['kafka-my-topics']],
+      home: [['home']],
       logs: [['logs']],
       admin: [['admin', 'users']],
-      configuration: [['config', 'hubs'], ['config', 'db']],
     }
     for (const key of keysByTab[activeTab] ?? []) {
       queryClient.invalidateQueries({ queryKey: key })
@@ -237,14 +171,14 @@ export function AppShell() {
   const switchTab = (tab: TabId) => {
     setActiveTab(tab)
     try {
-      sessionStorage.setItem('marketSimActiveTab', tab)
+      sessionStorage.setItem(ACTIVE_KEY, tab)
       const u = new URL(window.location.href); u.searchParams.set('tab', tab); window.history.replaceState(null, '', u)
     } catch {
       /* non-fatal */
     }
     setMountedTabs((prev) => (prev.has(tab) ? prev : new Set(prev).add(tab)))
   }
-  // Other tabs ask for a tab switch (e.g. Orders -> Design Scenarios after a scenario was made from a file).
+  // Other tabs ask for a tab switch with window.dispatchEvent(new CustomEvent('app:navigate', { detail: '<tab id>' })).
   const switchRef = useRef(switchTab)
   switchRef.current = switchTab
   useEffect(() => {
@@ -262,35 +196,12 @@ export function AppShell() {
     return () => window.removeEventListener('app:navigate', h)
   }, [])
 
-  // Session discovery + live session events + the WebSocket itself.
-  //
-  // BUG FIX (kept from the first React port): hubConnected used to default
-  // to false on a fresh page load even when a genuinely live session
-  // existed on the backend (Redis-backed sessions survive a frontend
-  // refresh), making every hub-gated control act as if disconnected.
-  //
-  // PARITY: this now follows the legacy onLoginSuccess() flow instead of
-  // only re-checking the hub name remembered in localStorage: the hub is
-  // discovered from /api/sessions/list (so a session kept alive on logout is
-  // found again on the next login, even in another browser), the Orders
-  // state is restored from Redis, and the server-pushed session events
-  // (hub_connected / hub_disconnected / session_ready / session_ended ...)
-  // are applied to the shared session store -- see lib/session-sync.ts.
-  //
-  // The WebSocket connects right after login, independent of whichever tab
-  // is active. AppShell only ever mounts while authenticated and unmounts on
-  // logout (see App.tsx), so mount/unmount here doubles as connect/
-  // disconnect on login/logout. Handlers are registered BEFORE connecting so
-  // the first '__open' event is never missed.
+  // The per-user WebSocket (chat, notices, role and tab changes) connects at sign-in and closes at sign-out: AppShell only
+  // mounts while authenticated. Handlers are registered before connecting so the first '__open' event is never missed.
   useEffect(() => {
     if (userId == null) return
-    const unregister = registerSessionSync()
     wsManager.connect(userId)
-    void bootstrapSession()
-    return () => {
-      unregister()
-      wsManager.disconnect()
-    }
+    return () => { wsManager.disconnect() }
   }, [userId])
 
   // Role changes apply at once (no re-login): the server rewrites the role in every live session and pushes "role_changed";
@@ -303,7 +214,7 @@ export function AppShell() {
       useAuthStore.setState({ role: next as 'admin' | 'user' })
       if (next !== 'admin') {
         const t = useTabsStore.getState() as { activeTab?: string; setActiveTab?: (t: string) => void }
-        if (t.activeTab && TABS.some((x) => x.id === t.activeTab && x.adminOnly)) t.setActiveTab?.('dashboard')
+        if (t.activeTab && TABS.some((x) => x.id === t.activeTab && x.adminOnly)) t.setActiveTab?.('home')
       }
       void queryClient.invalidateQueries()
       if (announce) toast.info(next === 'admin' ? 'You are now an administrator' : 'Your administrator rights were removed', { description: 'The change applies right away; no new sign-in is needed.' })
@@ -330,20 +241,6 @@ export function AppShell() {
     })
   }, [role])
 
-  // Port of main.js's beforeunload guard: warn before closing/reloading
-  // while connected to a hub.
-  useEffect(() => {
-    const handler = (event: BeforeUnloadEvent) => {
-      if (useSessionStore.getState().hubConnected) {
-        event.preventDefault()
-        event.returnValue = 'You are connected to a hub. Are you sure you want to leave?'
-        return event.returnValue
-      }
-    }
-    window.addEventListener('beforeunload', handler)
-    return () => window.removeEventListener('beforeunload', handler)
-  }, [])
-
   const tabOrder = usePersonalize((s) => s.tabOrder)
   // on-demand pieces: mounted from their first use on (see the lazy() declarations above)
   const personalizeEver = useEver(usePersonalize((s) => s.panelOpen))
@@ -351,7 +248,6 @@ export function AppShell() {
   const tourEver = useEver(useTourStore((s) => s.open))
   useEffect(() => { usePersonalize.getState().bindUser(userId) }, [userId])
   // Saved order wins; tabs added later keep their natural place after the known ones. Alt+index follows the visible order.
-  // Remote Access shows only for administrators and for people an administrator shared at least one server with
   const visibleTabs = useMemo(() => {
     const ok = TABS.filter((t) => (!t.adminOnly || role === 'admin') && (role === 'admin' || !hiddenTabs.includes(t.id)))
     return sortByOrder(ok.length ? ok : TABS.filter((t) => !t.adminOnly), tabOrder)
@@ -493,7 +389,7 @@ export function AppShell() {
         <div className="group/side glass-bar absolute inset-y-0 start-0 flex w-14 flex-col overflow-hidden rounded-2xl border border-border shadow-card transition-[width] duration-150 ease-out hover:w-56 hover:shadow-glow has-[:focus-visible]:w-56 has-[:focus-visible]:shadow-glow md:w-16 md:hover:w-56 md:has-[:focus-visible]:w-56">
           <div className="flex items-center gap-3 px-3 pb-1 pt-3">
             <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-primary text-white shadow-glow">
-              <ChartLine className="h-5 w-5" aria-hidden />
+              <PRODUCT.icon className="h-5 w-5" aria-hidden />
             </span>
             <span className="whitespace-nowrap text-sm font-extrabold text-gray-900 opacity-0 transition-opacity duration-100 group-hover/side:opacity-100 group-has-[:focus-visible]/side:opacity-100">
               <BrandName />
@@ -587,25 +483,15 @@ export function AppShell() {
       </header>
       </div>
 
-      {(activeTab === 'orders' || activeTab === 'marketView' || activeTab === 'scenarios') && <div className="shrink-0"><StatusBar onNavigate={switchTab} /></div>}
-
       {/* Tab panes stay mounted and are shown/hidden with the `hidden`
           attribute only: switching is a pure show/hide with nothing to
           refetch or remount, and there is deliberately NO entrance
           animation (the old fade flashed the whole window). */}
       {/* Only this pane scrolls: the sidebar and the top bar stay fixed in place (demand 6). */}
       <main id="main-panel" tabIndex={-1} data-scroll-root className="app-scroll min-h-0 flex-1 overflow-y-auto overflow-x-hidden outline-none">
-        {panel('dashboard', <Pane C={DashboardTab} />)}
+        {panel('home', <Pane C={HomeTab} />)}
+        {PRODUCT_PANES.map((t) => panel(t.id, <Pane C={t.C} active={t.wantsActive ? activeTab === t.id : undefined} />))}
         {panel('logs', <Pane C={LogsTab} />)}
-        {mountedTabs.has('orders') && (
-          <div role="tabpanel" id="panel-orders" aria-labelledby="tab-orders" hidden={activeTab !== 'orders'} tabIndex={-1}>
-            <TabIdContext.Provider value="orders"><ErrorBoundary label="orders"><Pane C={OrdersTab} /></ErrorBoundary></TabIdContext.Provider>
-          </div>
-        )}
-        {panel('marketView', <Pane C={MarketViewTab} active={activeTab === 'marketView'} />)}
-        {panel('generateOrders', <Pane C={GenerateOrdersTab} />)}
-        {panel('scenarios', <Pane C={ScenariosTab} active={activeTab === 'scenarios'} />)}
-        {panel('dbcompare', <Pane C={DbCompareTab} active={activeTab === 'dbcompare'} />)}
         {panel('team', <Pane C={WorkspaceTab} />)}
         {panel('configuration', <Pane C={ConfigurationTab} />)}
         {panel('monitoring', <Pane C={MonitoringTab} active={activeTab === 'monitoring'} />)}

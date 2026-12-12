@@ -12,7 +12,7 @@ export class ErrorBoundary extends Component<{ label: string; children: ReactNod
         <div className="mb-1 text-base font-bold">The “{this.props.label}” tab hit an error</div>
         <p className="mb-3 break-words font-mono text-xs">{this.state.err.message}</p>
         <button type="button" className="rounded-md bg-rose-600 px-3 py-1.5 font-semibold text-white hover:bg-rose-700" onClick={() => this.setState({ err: null })}>Try again</button>
-        <span className="ms-3 text-xs">Your other tabs and your hub sessions are not affected.</span>
+        <span className="ms-3 text-xs">Your other tabs are not affected.</span>
       </div>
     )
   }

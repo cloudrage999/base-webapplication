@@ -1,14 +1,8 @@
-import { useQuery } from '@tanstack/react-query'
 import { Orbit } from 'lucide-react'
-import { apiFetch } from '@/lib/api'
 import { Card, CardContent, CardHeader, SectionPill } from '@/components/ui/card'
-import { Hint } from '@/components/ui/hint'
+import { InfoTip } from '@/components/ui/hint'
 import { chartInfo } from '@/lib/chartInfo'
-import type { LabMetrics } from '@/features/hubmetrics/types'
-
-type Live = { enabled: boolean; hub: string | null; now: number; metrics: LabMetrics }
-
-const ms = (v?: number | null) => (v === null || v === undefined ? '—' : v >= 1000 ? `${(v / 1000).toFixed(2)} s` : `${v.toFixed(v < 10 ? 2 : 1)} ms`)
+import { Hint } from '@/components/ui/hint'
 
 function Ring({ label, pct, sub, warnAt = 85 }: { label: string; pct: number | undefined; sub?: string; warnAt?: number }) {
   const v = pct === undefined || Number.isNaN(pct) ? 0 : Math.max(0, Math.min(100, pct))
@@ -42,30 +36,24 @@ function Kpi({ label, value, tone }: { label: string; value: string; tone: strin
 }
 
 export interface HostNumbers { cpu?: number; mem?: number; disk?: number; redis?: number; cores?: number }
+export interface GlanceNumbers { up: number; total: number; unhealthy: number; alerts: number; lagMs?: number; online?: number }
 
-/** At a glance: the headline health numbers (response delay, ack latency, unanswered, rejects) and the host as ring gauges.
- *  These are the ONLY places those numbers appear; the cards below show time series and detail, not the same figures again. */
-export function TelemetrySection({ active, ackP99, host }: { active: boolean; ackP99?: number; host?: HostNumbers }) {
-  const q = useQuery({
-    queryKey: ['telemetry-delay'], enabled: active, refetchInterval: 2000,
-    queryFn: () => apiFetch<Live>(`/api/hubmetrics/live?since=${Math.floor(Date.now() / 1000) - 120}`),
-  })
-  const m = q.data?.metrics
-  const lat = m?.latency_ms?.all
-  const has = !!lat?.count
+/** At a glance: the few numbers that say whether the system is healthy right now, and the host as ring gauges. Red or amber
+ *  means look here first; everything below is detail. */
+export function TelemetrySection({ glance, host }: { glance: GlanceNumbers; host?: HostNumbers }) {
+  const bad = glance.total - glance.up + glance.unhealthy
   return (
     <Card className="border-t-4 border-t-violet-400">
       <CardHeader className="border-none pb-0">
-        <SectionPill icon={Orbit} color="indigo" className="mb-0">At a glance{q.data?.hub ? ` · ${q.data.hub}` : ''}</SectionPill>
-        <Hint>The few numbers that say whether the system is healthy right now. Red or amber means look here first; everything below is detail.</Hint>
+        <SectionPill icon={Orbit} color="indigo" className="mb-0">At a glance</SectionPill>
+        <InfoTip text="Updates every 5 seconds. History lives in Grafana." />
       </CardHeader>
       <CardContent className="space-y-4">
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-          <Kpi label="Response delay p50" value={ms(has ? lat!.p50 : null)} tone="text-st-executed" />
-          <Kpi label="Response delay p99" value={ms(has ? lat!.p99 : null)} tone="text-amber-700" />
-          <Kpi label="Unanswered" value={(m?.unanswered ?? 0).toLocaleString()} tone="text-st-accepted" />
-          <Kpi label="Rejects" value={(m?.rejects.total ?? 0).toLocaleString()} tone="text-st-rejected" />
-          <Kpi label="Hub ack p99 (send path)" value={ackP99 === undefined ? '–' : `${ackP99.toFixed(0)} ms`} tone="text-primary" />
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <Kpi label="Containers up" value={`${glance.up} / ${glance.total}`} tone={bad ? 'text-st-rejected' : 'text-st-accepted'} />
+          <Kpi label="Firing alerts" value={String(glance.alerts)} tone={glance.alerts ? 'text-st-rejected' : 'text-gray-900'} />
+          <Kpi label="Event-loop lag p99" value={glance.lagMs === undefined ? '–' : `${glance.lagMs.toFixed(1)} ms`} tone={(glance.lagMs ?? 0) > 100 ? 'text-amber-700' : 'text-primary'} />
+          <Kpi label="People online" value={glance.online === undefined ? '–' : String(glance.online)} tone="text-st-executed" />
         </div>
         {host && (
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">

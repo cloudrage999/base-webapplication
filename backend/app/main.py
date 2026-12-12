@@ -145,6 +145,9 @@ async def _loop_lag_sampler():
         _LOOP_LAG["samples"].append(max(0.0, (time.monotonic() - t0 - 0.1) * 1000.0))
 
 
+_STARTED = time.monotonic()
+
+
 def _loop_lag_stats() -> dict:
     s = sorted(_LOOP_LAG["samples"])
     if not s:
@@ -322,6 +325,8 @@ async def health_details(current_user: dict = Depends(require_admin)):
         "websocket_connections": len(websocket_manager.connections),
         "loop_lag": _loop_lag_stats(), "instance": INSTANCE_ID,
         "environment": settings.ENVIRONMENT,
+        "uptime_s": round(time.monotonic() - _STARTED),
+        "ws_send_queue": sum(len(b) for b in websocket_manager._buffers.values()),
     }
 
 

@@ -4,7 +4,7 @@
 // (an unfiltered NSC_TCCPOSITIONS load can be very large) -- IndexedDB's
 // quota is commonly hundreds of MB, and structured-clone storage skips
 // the JSON stringify/parse round-trip these arrays would otherwise pay.
-const DB_NAME = 'marketSimGenOrdersDB'
+const DB_NAME = 'appbase-db'
 const STORE = 'pools'
 const DB_VERSION = 1
 

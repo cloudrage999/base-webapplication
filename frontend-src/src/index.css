@@ -520,7 +520,6 @@ html.cursor-hidden textarea, html.cursor-hidden [contenteditable=true] { cursor:
 .reduce-motion .eq-bar, .reduce-motion .link-flow, .reduce-motion .hub-core, .reduce-motion .bar-rise,
 .motion-calm .eq-bar, .motion-calm .link-flow, .motion-calm .hub-core, .motion-calm .bar-rise { animation: none; }
 
-
 /* ── Aurora typography (redesign): Sora for headings and big numbers, Manrope for text, JetBrains Mono for figures ── */
 h1, h2, h3, h4, .font-display { font-family: theme('fontFamily.display'); letter-spacing: -0.015em; }
 .kpi-glow, .text-3xl, .text-4xl { font-family: theme('fontFamily.display'); }
@@ -529,7 +528,6 @@ h1, h2, h3, h4, .font-display { font-family: theme('fontFamily.display'); letter
 /* signature gradient text: magenta -> violet -> cyan */
 .text-aurora { background: linear-gradient(100deg, #ff3d9a, #8b5cff 50%, #22e4ff); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; color: transparent; }
 html[data-fx='off'] .text-aurora { background: none; -webkit-text-fill-color: currentColor; color: var(--primary); }
-
 
 /* ── Theme personality (lib/skins.ts sets --skin-radius / --skin-font / data-skin-tex) ──────────────────────── */
 html[data-skin] body, html[data-skin] button, html[data-skin] input, html[data-skin] select, html[data-skin] textarea { font-family: var(--skin-font); }
@@ -543,24 +541,7 @@ html[data-skin-tex='grid'] body::after { background-image: linear-gradient(var(-
 html[data-skin-tex='lines'] body::after { background-image: repeating-linear-gradient(0deg, var(--dot) 0 1px, transparent 1px 4px); }
 html[data-skin-tex='none'] body::after { background-image: none; }
 
-/* ---- Persian: the page layout stays exactly as in English (dir stays ltr); only the Persian TEXT runs right-to-left ---- */
-html.lang-fa :is(p, li, td, th, label, legend, h1, h2, h3, h4, h5, h6, button, summary, a, textarea, .ui-title) { unicode-bidi: plaintext; }
-html.lang-fa pre, html.lang-fa code, html.lang-fa .font-mono, html.lang-fa .num, html.lang-fa [data-ltr] { unicode-bidi: isolate; }
-html.lang-fa body, html.lang-fa button, html.lang-fa input, html.lang-fa select, html.lang-fa textarea { font-family: 'Vazirmatn Variable', var(--font-ui, system-ui), system-ui, sans-serif; }
-html.lang-fa h1, html.lang-fa h2, html.lang-fa h3, html.lang-fa h4 { font-family: 'Vazirmatn Variable', system-ui, sans-serif; letter-spacing: 0; }
-html.lang-fa { letter-spacing: 0; }
-/* code, raw messages, ids and numbers stay left-to-right */
-html[dir='rtl'] pre, html[dir='rtl'] code, html[dir='rtl'] .font-mono, html[dir='rtl'] .num, html[dir='rtl'] [data-ltr] { direction: ltr; unicode-bidi: isolate; text-align: left; }
-html[dir='rtl'] input[type='number'], html[dir='rtl'] input[type='password'], html[dir='rtl'] input.font-mono { direction: ltr; text-align: left; }
 /* arrows that mean "forward" / "back" mirror */
-html[dir='rtl'] svg.lucide-chevron-right, html[dir='rtl'] svg.lucide-chevron-left, html[dir='rtl'] svg.lucide-arrow-right, html[dir='rtl'] svg.lucide-arrow-left,
-html[dir='rtl'] svg.lucide-chevrons-right, html[dir='rtl'] svg.lucide-chevrons-left, html[dir='rtl'] svg.lucide-skip-back, html[dir='rtl'] svg.lucide-skip-forward,
-html[dir='rtl'] svg.lucide-log-in, html[dir='rtl'] svg.lucide-log-out, html[dir='rtl'] svg.lucide-reply, html[dir='rtl'] svg.lucide-send { scale: -1 1; }
-/* the hub topology, charts and 3D views are drawn left-to-right (sender -> hub -> receiver) */
-html[dir='rtl'] svg, html[dir='rtl'] canvas { direction: ltr; }
-html[dir='rtl'] .login-field-icon { left: auto; right: 12px; }
-html[dir='rtl'] .login-input.login-input, html[dir='rtl'] .login-field .login-input { padding-left: 12px; padding-right: 38px; }
-
 
 /* ── Team chat (Telegram-like) ───────────────────────────────────────────────────────────────────────────── */
 /* Soft wallpaper that follows the theme (both colours come from the accent / background tokens). */
@@ -578,7 +559,6 @@ html[dir='rtl'] .login-input.login-input, html[dir='rtl'] .login-field .login-in
 .chat-pop { animation: chat-pop .16s ease-out; }
 .reduce-motion .chat-pop, .motion-calm .chat-pop { animation: none; }
 @media (prefers-reduced-motion: reduce) { .chat-pop { animation: none; } }
-
 
 /* ── Distinct, selectable items ───────────────────────────────────────────────────────────────────────────── */
 /* Parsed message fields: each box has its own accent (a thin bar on the start side), a clear edge, and lights up when you point at it or focus it. */
@@ -613,7 +593,6 @@ tr[class*="hover:bg-muted"] { transition: background-color .12s ease, box-shadow
 tr[class*="hover:bg-muted"]:hover { background: color-mix(in srgb, var(--primary) 11%, transparent) !important; box-shadow: inset 3px 0 0 var(--primary); }
 .reduce-motion .ms-tile, .reduce-motion [class*="hover:bg-muted"] { transition: none; }
 .reduce-motion .ms-tile:hover, .reduce-motion .ms-tile:focus-within { transform: none; }
-
 
 /* ── Theme SHAPES (lib/skins.ts SKIN_UI -> html[data-s-pill|card|nav|btn]): a theme changes how things are built, not only their colour ── */
 html[data-skin] .ui-title { text-transform: var(--skin-caps, none); letter-spacing: calc(var(--skin-caps-ls, 0em)); }
@@ -764,7 +743,6 @@ table:not([data-plain]) :is(th, td) :is(.flex, .inline-flex) { justify-content: 
 .scroll-thin { scrollbar-width: thin; }
 .scroll-thin::-webkit-scrollbar { height: 4px; }
 
-
 /* ══ Design system: ONE look for every control, in every tab ═══════════════════════════════════════════════════════════════════════
    Tokens:  radius --ds-radius (10px) · heights --ds-h-md (40px) / --ds-h-sm (32px) · border --input · focus ring --ring (2px)
    Buttons  (components/ui/button.tsx)  default h-10, sm h-8, lg h-12, icon h-9 w-9 — all rounded-lg.
@@ -810,3 +788,10 @@ html:has(.app-frame), html:has(.app-frame) body { height: 100%; overflow: hidden
 @keyframes dbc-indet { from { inset-inline-start: -33%; } to { inset-inline-start: 100%; } }
 .dbc-indet { animation: dbc-indet 1.6s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .dbc-indet { animation: none; inset-inline-start: 0; width: 100%; opacity: .35; } }
+
+/* Home: the constellation behind the greeting drifts slowly (still when motion is reduced or effects are off) */
+@keyframes home-drift { 0%, 100% { transform: translate(0, 0) } 50% { transform: translate(-6px, 3px) } }
+.home-drift { animation: home-drift 14s ease-in-out infinite; transform-box: fill-box; }
+.home-drift + .home-drift { animation-duration: 18s; animation-direction: reverse; }
+@media (prefers-reduced-motion: reduce) { .home-drift { animation: none } }
+html[data-fx='off'] .home-drift, html[data-motion='off'] .home-drift { animation: none }

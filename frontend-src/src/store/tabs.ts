@@ -1,11 +1,9 @@
 import { create } from 'zustand'
 
-// Which top-level tab is showing. AppShell owns the actual tab switching
-// (and its sessionStorage restore); this store just publishes it so
-// individual tabs can react to being switched TO -- the port of the legacy
-// `tabSwitched` CustomEvent that ui.js's switchTab() dispatched and
-// logs.js / market-view.js / orders-core.js / ui.js each listened for.
-export type TabId = 'dashboard' | 'orders' | 'marketView' | 'generateOrders' | 'configuration' | 'admin' | 'logs' | 'monitoring' | 'scenarios' | 'dbcompare' | 'team' | 'remote'
+// Which top-level tab is showing. AppShell owns the actual tab switching (and its sessionStorage restore); this store
+// just publishes it so individual tabs can react to being switched TO.
+// The platform's tabs plus the product's own (app/product.tsx), so any string.
+export type TabId = string
 
 interface TabsState {
   activeTab: TabId
@@ -13,6 +11,6 @@ interface TabsState {
 }
 
 export const useTabsStore = create<TabsState>((set) => ({
-  activeTab: 'dashboard',
+  activeTab: 'home',
   setActiveTab: (tab) => set({ activeTab: tab }),
 }))

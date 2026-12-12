@@ -3,7 +3,7 @@ import type { ComponentType } from 'react'
 
 // Registry behind the Ctrl/Cmd+K command palette. The shell registers the
 // navigation + preference commands; any tab can register its own while
-// mounted (Orders: send/stop/focus search, Hub Lab: start/stop run ...).
+// mounted (a tab's own actions: start / stop, focus its search ...).
 export interface Command {
   id: string
   title: string

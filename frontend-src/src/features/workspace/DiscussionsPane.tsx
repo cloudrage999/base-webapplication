@@ -8,7 +8,8 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
 import { confirmDialog } from '@/store/confirm'
-import { SELECT, TARGETS, TARGET_LABEL, ago, can, get, qs, send, useGroupDetail, type Comment, type Focus, type Group, type Paged, type Status, type Thread } from './api'
+import { THREAD_TARGETS, threadTarget } from '@/app/registry'
+import { SELECT, ago, can, get, qs, send, useGroupDetail, type Comment, type Focus, type Group, type Paged, type Status, type Thread } from './api'
 import { Body, Empty, MentionBox, TargetChip, useInvalidateWs } from './shared'
 import { Hint } from '@/components/ui/hint'
 import { ctxMenu } from '@/components/ui/context-menu'
@@ -98,6 +99,7 @@ export function DiscussionsPane({ groups, gid, status, focus }: { groups: Group[
   const writable = groups.filter((g) => can(g.my_role, 'comment'))
   const target = f.group || gid || writable[0]?.id || 0
   const members = useGroupDetail(target).data?.members ?? []
+  const TARGETS = [...THREAD_TARGETS.keys()]
   const range = f.target_type === 'time_range'
   const valid = f.title.trim() && (f.target_type === 'generic' || f.target_ref.trim()) && (!range || (f.from !== '' && f.to !== '' && Number(f.from) <= Number(f.to)))
   const create = useMutation({
@@ -120,10 +122,10 @@ export function DiscussionsPane({ groups, gid, status, focus }: { groups: Group[
           <div className="mb-3 space-y-2 rounded-lg border border-border p-2 text-sm">
             <select className={`${SELECT} w-full`} value={target} onChange={(e) => setF({ ...f, group: Number(e.target.value) })} aria-label="Group">{writable.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}</select>
             <Input maxLength={200} placeholder="Title" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} />
-            <div className="flex gap-1">
-              <select className={SELECT} value={f.target_type} onChange={(e) => setF({ ...f, target_type: e.target.value })} aria-label="About">{TARGETS.map((t) => <option key={t} value={t}>{TARGET_LABEL[t]}</option>)}</select>
-              {f.target_type !== 'generic' && <Input className="h-9" maxLength={120} placeholder={f.target_type === 'time_range' ? 'Run id' : f.target_type === 'comparison' ? 'run-a,run-b' : 'Id'} value={f.target_ref} onChange={(e) => setF({ ...f, target_ref: e.target.value })} />}
-            </div>
+            {TARGETS.length > 1 && <div className="flex gap-1">
+              <select className={SELECT} value={f.target_type} onChange={(e) => setF({ ...f, target_type: e.target.value })} aria-label="About">{TARGETS.map((t) => <option key={t} value={t}>{threadTarget(t).label}</option>)}</select>
+              {f.target_type !== 'generic' && <Input className="h-9" maxLength={120} placeholder={threadTarget(f.target_type).placeholder ?? 'Id'} value={f.target_ref} onChange={(e) => setF({ ...f, target_ref: e.target.value })} />}
+            </div>}
             {range && <div className="flex items-center gap-1"><Input className="h-9" type="number" min={0} step="any" placeholder="from (s)" value={f.from} onChange={(e) => setF({ ...f, from: e.target.value })} /><span>–</span><Input className="h-9" type="number" min={0} step="any" placeholder="to (s)" value={f.to} onChange={(e) => setF({ ...f, to: e.target.value })} /></div>}
             <MentionBox value={f.body} onChange={(v) => setF({ ...f, body: v })} members={members} placeholder="First comment (optional) — use @ to mention" rows={3} />
             <Button size="sm" className="w-full" disabled={!valid || create.isPending} onClick={() => create.mutate()}>Start discussion</Button>
@@ -132,7 +134,7 @@ export function DiscussionsPane({ groups, gid, status, focus }: { groups: Group[
         <div className="mb-2 flex gap-1">
           <div className="relative flex-1"><Search className="pointer-events-none absolute start-2 top-2.5 h-3.5 w-3.5 text-gray-400" /><Input className="h-9 ps-7" placeholder="Search" maxLength={100} value={find} onChange={(e) => setFind(e.target.value)} /></div>
           <select className={SELECT} value={st} onChange={(e) => setSt(e.target.value)} aria-label="Status"><option value="">All</option><option value="open">Open</option><option value="resolved">Resolved</option></select>
-          <select className={SELECT} value={tt} onChange={(e) => setTt(e.target.value)} aria-label="Target"><option value="">Any target</option>{TARGETS.map((t) => <option key={t} value={t}>{TARGET_LABEL[t]}</option>)}</select>
+          {THREAD_TARGETS.size > 1 && <select className={SELECT} value={tt} onChange={(e) => setTt(e.target.value)} aria-label="Target"><option value="">Any target</option>{[...THREAD_TARGETS.keys()].map((t) => <option key={t} value={t}>{threadTarget(t).label}</option>)}</select>}
         </div>
         {list.isLoading && <Empty>Loading…</Empty>}
         {list.isError && <Empty>{(list.error as Error).message}</Empty>}

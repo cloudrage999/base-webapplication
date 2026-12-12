@@ -1,6 +1,5 @@
-import { useLang } from '@/lib/i18n'
 import { Fragment, useEffect, useState } from 'react'
-import { Check, Compass, Languages, MousePointer2, Monitor, Moon, Palette, RotateCcw, Sparkles, Sun, Wand2, type LucideIcon } from 'lucide-react'
+import { Check, Compass, MousePointer2, Monitor, Moon, Palette, RotateCcw, Sparkles, Sun, Wand2, type LucideIcon } from 'lucide-react'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { SlidingTabs } from '@/components/ui/SlidingTabs'
 import { usePersonalize, CURSORS, ACCENTS, DELAY_MAX, TAB_DELAY_DEFAULT, SUBTAB_DELAY_DEFAULT, type AccentName, type MotionLevel, type FxLevel } from '@/store/personalize'
@@ -10,9 +9,6 @@ import { SKINS, skinVariant } from '@/lib/skins'
 import { UI_FONTS, NUM_FONTS, TEXT_SIZES, loadAllFonts } from '@/lib/fonts'
 import { TRAILS } from '@/lib/trails'
 import { IMAGE_CURSORS, cursorPreviewUrl } from '@/lib/cursorArt'
-import { VISUALS } from '@/lib/hubLooks'
-import { preloadAllHubs, preloadHub } from '@/features/dashboard/preloadHub'
-import { QUALITIES, gpuInfo, resolveTier } from '@/lib/quality'
 import { cn } from '@/lib/utils'
 
 /** A titled card inside a page of the panel. */
@@ -37,13 +33,9 @@ const PAGES: { id: PageId; label: string; Icon: LucideIcon }[] = [
   { id: 'pointer', label: 'Pointer', Icon: MousePointer2 },
   { id: 'general', label: 'General', Icon: Wand2 },
 ]
-const LOOK_DOT: Record<string, string> = { systems: '#38bdf8', cosmos: '#7c6cff', frozen: '#7dd3fc', lava: '#f97316', magic: '#a78bfa', poison: '#84cc16', forest: '#22c55e', desert: '#f59e0b', sea: '#06b6d4' }
-
 export function PersonalizePanel() {
   const p = usePersonalize()
   const theme = useThemeStore()
-  const lang = useLang((st) => st.lang)
-  const setLang = useLang((st) => st.setLang)
   const [page, setPage] = useState<PageId>(() => { try { const v = sessionStorage.getItem('pzPage'); return v === 'look' || v === 'pointer' || v === 'general' ? v : 'look' } catch { return 'look' } })
   const go = (id: PageId) => { setPage(id); try { sessionStorage.setItem('pzPage', id) } catch { /* private mode */ } }
   const fxs: { id: FxLevel; label: string; hint: string }[] = [{ id: 'rich', label: 'Rich', hint: 'Aurora background, glow, glass, card spotlight' }, { id: 'subtle', label: 'Subtle', hint: 'Static glow only' }, { id: 'off', label: 'Flat', hint: 'No glow or glass: the lightest and most readable' }]
@@ -51,7 +43,6 @@ export function PersonalizePanel() {
   const pick = (active: boolean) => cn('inline-flex grow items-center justify-center gap-1.5 rounded-lg border-2 px-3.5 py-2 text-sm font-semibold transition-colors', active ? 'border-primary bg-fill-primary font-bold text-white shadow-md' : 'border-gray-300 bg-surface text-gray-800 hover:border-primary hover:bg-primary/10')
   const accentColour = theme.isDark ? ACCENTS[p.accent].dark : ACCENTS[p.accent].light
   const cur = PAGES.find((x) => x.id === page) ?? PAGES[0]
-  useEffect(() => { if (p.panelOpen) preloadAllHubs() }, [p.panelOpen])
   useEffect(() => { if (p.panelOpen) void loadAllFonts() }, [p.panelOpen])          // font previews: only when the panel is open
   return (
     <Dialog open={p.panelOpen} onOpenChange={p.setPanelOpen}>
@@ -170,40 +161,6 @@ export function PersonalizePanel() {
               </>)}
 
               {page === 'general' && (<>
-              <Block title="Hub link scene" desc="How the sender, hub and receiver picture on the Dashboard is drawn. Every scene shows the same real status and the same live message rate; only the scenery differs. Without WebGL, or on a weak device, a flat 2D version is used.">
-                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2" role="radiogroup" aria-label="Hub link look">
-                    {VISUALS.map((v) => {
-                      const on = p.hubLook === v.id
-                      return (
-                        <Fragment key={v.id}><button type="button" role="radio" aria-checked={on} onClick={() => p.set({ hubLook: v.id })} onPointerEnter={() => preloadHub(v.id)} onFocus={() => preloadHub(v.id)}
-                          className={cn('flex w-full items-center gap-3 rounded-xl border-2 p-3.5 text-start transition-colors', on ? 'border-primary bg-primary/10 ring-4 ring-primary/30' : 'border-gray-300 bg-surface hover:border-primary hover:bg-muted')}>
-                          <span aria-hidden className="mt-0.5 h-9 w-9 shrink-0 rounded-lg shadow-inner" style={{ background: `radial-gradient(circle at 30% 30%, #fff8, ${LOOK_DOT[v.id] ?? '#888'} 55%, #0008)` }} />
-                          <span className="min-w-0"><span className="flex items-center gap-1.5 text-sm font-bold text-gray-900">{v.label}{v.id === 'systems' && <span className="rounded bg-primary/15 px-1.5 text-[10px] font-semibold text-primary">default</span>}{on && <Check className="h-3.5 w-3.5 text-primary" aria-hidden />}</span>
-                          </span>
-                        </button></Fragment>
-                      )
-                    })}
-                  </div>
-                </Block>
-
-              {(() => {
-                const g = gpuInfo(), eff = resolveTier(p.quality)
-                const KIND: Record<string, string> = { none: 'no WebGL', software: 'software rendering (no graphics card)', integrated: 'integrated graphics', dedicated: 'dedicated graphics card', unknown: 'graphics hardware not identified' }
-                const TIER: Record<string, string> = { flat: '2D picture', low: 'Low 3D', mid: 'Medium 3D', high: 'High 3D' }
-                return (
-                  <Block title="Graphics quality" desc="The 3D scenes are drawn by the graphics hardware of THIS computer, not by the server. Auto picks the richest scene this computer can run smoothly; a computer without a graphics card gets the flat 2D picture. You can override it.">
-                    <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Graphics quality">
-                      {QUALITIES.map((q) => (
-                        <Fragment key={q.id}><button type="button" role="radio" aria-checked={p.quality === q.id} onClick={() => p.set({ quality: q.id })} className={pick(p.quality === q.id)}>{q.label}</button></Fragment>
-                      ))}
-                    </div>
-                    <div className="mt-3 rounded-xl border border-border bg-muted/40 px-3 py-2 text-xs leading-relaxed text-gray-700">
-                      <div><span className="font-semibold">This computer:</span> {KIND[g.kind]}{g.renderer ? ` · ${g.renderer.replace(/^ANGLE \((.*)\)$/, '$1')}` : ''} · {g.cores} CPU threads</div>
-                      <div><span className="font-semibold">Using now:</span> {TIER[eff]}{p.quality === 'auto' ? ' (chosen automatically)' : ' (your choice)'}</div>
-                    </div>
-                  </Block>
-                )
-              })()}
 
                 <Block title="Visual effects" desc="Aurora background, glow and glass. Choose Flat on an old machine.">
                   <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Visual effects">
@@ -222,22 +179,13 @@ export function PersonalizePanel() {
                     </label>
                   ))}
                 </Block>
-                <Block title="Motion" desc="How much things animate. Off removes every animation, including the 3D hub scene's idle motion.">
+                <Block title="Motion" desc="How much things animate. Off removes every animation.">
                   <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Motion">
                     {motions.map((m) => <Fragment key={m.id}><button type="button" role="radio" aria-checked={p.motion === m.id} onClick={() => p.set({ motion: m.id })} className={pick(p.motion === m.id)}>{m.label}</button></Fragment>)}
                   </div>
                 </Block>
                 <Block title="Density" desc="Tighter cards and controls, for dense monitoring.">
                   <label className="flex w-fit cursor-pointer items-center gap-3 rounded-lg border-2 border-gray-300 bg-muted/40 px-3.5 py-2.5 text-sm font-semibold text-gray-800 hover:border-primary"><input type="checkbox" className="h-5 w-5 shrink-0 cursor-pointer accent-[rgb(var(--fill-primary))]" checked={theme.compact} onChange={(e) => theme.setCompact(e.target.checked)} /> Compact density</label>
-                </Block>
-                <Block title="Language" desc="Persian switches the whole app to right-to-left; English restores the original.">
-                  <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Language">
-                    {([['en', 'English', 'LTR'], ['fa', 'فارسی', 'RTL']] as const).map(([id, label, dir]) => (
-                      <button key={id} type="button" role="radio" aria-checked={lang === id} onClick={() => setLang(id)} data-no-i18n className={cn(pick(lang === id), 'gap-2 px-5 py-2.5 text-sm')}>
-                        <span className="font-semibold">{label}</span><span className="text-[10px] opacity-60">{dir}</span>
-                      </button>
-                    ))}
-                  </div>
                 </Block>
                 <Block title="Quick tour" desc="A short guided tour of the tab you are in. It starts when this panel closes.">
                   <button type="button" onClick={() => { usePersonalize.getState().setPanelOpen(false); window.setTimeout(() => useTourStore.getState().start(), 250) }}

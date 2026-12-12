@@ -5,15 +5,7 @@ import { useEffect, useState } from 'react'
 import { useTabPoll } from '@/lib/tabActive'
 import { usePersistedState } from '@/lib/usePersistedState'
 import { useQuery } from '@tanstack/react-query'
-import {
-  ChevronLeft,
-  ChevronRight,
-  RefreshCw,
-  ScrollText,
-  FileClock,
-  Download,
-  Search,
-} from 'lucide-react'
+import { ChevronLeft, ChevronRight, RefreshCw, FileClock, Download, Search } from 'lucide-react'
 import { apiFetch, apiDownload } from '@/lib/api'
 import { EVENT_TYPE_LABELS } from './eventLabels'
 import { toast } from 'sonner'
@@ -22,9 +14,6 @@ import { Card, CardContent, CardHeader, SectionPill } from '@/components/ui/card
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Combobox } from '@/components/ui/pickers'
-import { Badge } from '@/components/ui/badge'
-import { Checkbox } from '@/components/ui/checkbox'
-import { Label } from '@/components/ui/label'
 import type { LogEntry, LogsResponse, LogSeverity } from '@/types/api'
 import { copyWithToast } from '@/lib/clipboard'
 
@@ -60,13 +49,13 @@ export function LogsTab() {
   const role = useAuthStore((s) => s.role)
   const isAdmin = role === 'admin'
 
-  const [severity, setSeverity] = usePersistedState('marketSim.logs.severity', '')
-  const [eventType, setEventType] = usePersistedState('marketSim.logs.eventType', '')
-  const [userIdFilter, setUserIdFilter] = usePersistedState('marketSim.logs.userId', '')
-  const [offset, setOffset] = usePersistedState('marketSim.logs.offset', 0)
-  const [pageSizeRaw, setPageSize] = usePersistedState<number>('marketSim.logs.pageSize', DEFAULT_PAGE_SIZE)
+  const [severity, setSeverity] = usePersistedState('appbase.logs.severity', '')
+  const [eventType, setEventType] = usePersistedState('appbase.logs.eventType', '')
+  const [userIdFilter, setUserIdFilter] = usePersistedState('appbase.logs.userId', '')
+  const [offset, setOffset] = usePersistedState('appbase.logs.offset', 0)
+  const [pageSizeRaw, setPageSize] = usePersistedState<number>('appbase.logs.pageSize', DEFAULT_PAGE_SIZE)
   const PAGE_SIZE = PAGE_SIZES.includes(Number(pageSizeRaw)) ? Number(pageSizeRaw) : DEFAULT_PAGE_SIZE
-  const [range, setRange] = usePersistedState('marketSim.logs.range', '')
+  const [range, setRange] = usePersistedState('appbase.logs.range', '')
   const [text, setText] = useState('')
   const [q, setQ] = useState('')   // the search the query uses: follows the box 300 ms after typing stops
   useEffect(() => { const t = setTimeout(() => setQ(text.trim()), 300); return () => clearTimeout(t) }, [text])

@@ -13,7 +13,7 @@ interface Props {
   onComplete: (newToken: string) => void
 }
 
-const REMEMBER_ME_KEY = 'marketSimRememberMe'
+const REMEMBER_ME_KEY = 'appbase.rememberMe'
 
 // SECURITY (mirrors auth.py): shown after a login where must_change_password
 // is true (admin-created account or admin password reset). The main

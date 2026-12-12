@@ -14,7 +14,7 @@ import { confirmDialog, promptDialog } from '@/store/confirm'
 import { cn } from '@/lib/utils'
 
 interface Entry { name: string; dir: boolean; link: boolean; size: number | null; mtime: number | null; mode: string }
-const DND = 'application/x-marketsim-file'
+const DND = 'application/x-appbase-file'
 interface Dragged { sid: number; server: string; path: string; name: string; size: number | null }
 const changed = (sid: number) => window.dispatchEvent(new CustomEvent('remote-files-changed', { detail: sid }))
 const fmt = (n: number | null) => { if (n == null) return ''; const u = ['B', 'KB', 'MB', 'GB', 'TB']; let i = 0, v = n; while (v >= 1024 && i < 4) { v /= 1024; i++ } return `${v.toFixed(i ? 1 : 0)} ${u[i]}` }
