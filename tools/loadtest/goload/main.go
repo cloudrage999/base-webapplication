@@ -37,11 +37,8 @@ type ep struct {
 }
 
 var mix = []ep{
-	{25, "GET", "/api/scenarios/capture/status"}, {25, "GET", "/api/hubmetrics/live"},
-	{8, "GET", "/api/workspace/notifications/unread-count"}, {8, "GET", "/api/workspace/chat/unread"},
-	{5, "GET", "/api/dashboard/status"}, {4, "GET", "/api/sessions/list"}, {4, "GET", "/api/scenarios"},
-	{3, "GET", "/api/workspace/overview"}, {3, "GET", "/api/dbcompare/overview"}, {3, "GET", "/api/workspace/tasks"},
-	{3, "GET", "/api/health/pipeline"},
+	{20, "GET", "/api/home/summary"}, {15, "GET", "/api/workspace/notifications/unread-count"},
+	{15, "GET", "/api/workspace/chat/unread"}, {5, "GET", "/api/workspace/overview"}, {5, "GET", "/api/logs?limit=50"},
 }
 
 type acct struct {

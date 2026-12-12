@@ -1,7 +1,7 @@
 """Load test for the Team features on a throw-away PostgreSQL (needs the postgres binaries; no Docker).
    python tools/loadtest/workspace_load.py [users=300] [groups=20] [seconds=20] [think_seconds=4]
 Simulates `users` people, each in 2-3 groups, doing a realistic mix (open chat list, read messages, send, unread poll,
-library list/upload/download, tasks) against the real routers through ASGI (no network), with the production pool sizes."""
+library list/upload/download) against the real routers through ASGI (no network), with the production pool sizes."""
 import asyncio, os, random, statistics, sys, time
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "backend", "tests"))
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "backend", "app"))
@@ -95,13 +95,9 @@ async def main():
             elif k < 0.80:
                 await timed("lib.list", c.get(f"/api/workspace/groups/{ch}/items"))
             elif k < 0.86:
-                await timed("lib.upload", c.post(f"/api/workspace/groups/{ch}/items/upload?kind=orders_file&title=f{uid}", content=b"X" * 2000 * rr.randint(1, 50) + b"\n"))
-            elif k < 0.90:
-                await timed("chat.task", c.post(f"/api/workspace/chat/g/{ch}/task", json={"title": "t", "assignee": f"u{uid}"}))
+                await timed("lib.upload", c.post(f"/api/workspace/groups/{ch}/items/upload?kind=file&title=f{uid}", content=b"X" * 2000 * rr.randint(1, 50) + b"\n"))
             elif k < 0.95:
                 await timed("ws.overview", c.get("/api/workspace/overview"))
-            else:
-                await timed("ws.tasks", c.get("/api/workspace/tasks?limit=50"))
             await asyncio.sleep(rr.uniform(0.5 * THINK, 1.5 * THINK))      # think time
 
     end = time.time() + SECS

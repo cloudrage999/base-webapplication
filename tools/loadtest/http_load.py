@@ -4,8 +4,7 @@
 
 Each virtual user holds the live WebSocket (/ws/{id}, opened with a one-time ticket, like the browser) and, between
 exponentially distributed pauses (mean --think seconds), makes the requests the UI makes: the 5-second polls of the
-dashboard / recorder, unread counters, and page loads (scenarios, team, database compare). The mix was taken from the
-requests a real browser makes on the busiest tabs. Accounts (lt_0001...) are created directly in PostgreSQL with one bcrypt
+home summary, unread counters, and page loads (team, logs). A product adds the requests of its own busiest screens. Accounts (lt_0001...) are created directly in PostgreSQL with one bcrypt
 hash (DATABASE_URL), signed in once, and their tokens shared by the virtual users (several sessions per account are allowed).
 Reports throughput, latency percentiles per endpoint, errors, WebSocket health and the backend's CPU / memory, and writes
 a JSON result next to --out. Run it against a test stack only.
@@ -22,17 +21,12 @@ import httpx
 import websockets
 
 MIX = [  # (weight, method, path)   -- weights ~ requests per minute of a user on the busiest tabs
-    (25, "GET", "/api/scenarios/capture/status"),
-    (25, "GET", "/api/hubmetrics/live"),
-    (8, "GET", "/api/workspace/notifications/unread-count"),
-    (8, "GET", "/api/workspace/chat/unread"),
-    (5, "GET", "/api/dashboard/status"),
-    (4, "GET", "/api/sessions/list"),
-    (4, "GET", "/api/scenarios"),
-    (3, "GET", "/api/workspace/overview"),
-    (3, "GET", "/api/dbcompare/overview"),
-    (3, "GET", "/api/workspace/tasks"),
-    (3, "GET", "/api/health/pipeline"),
+    (20, "GET", "/api/home/summary"),
+    (15, "GET", "/api/workspace/notifications/unread-count"),
+    (15, "GET", "/api/workspace/chat/unread"),
+    (5, "GET", "/api/workspace/overview"),
+    (5, "GET", "/api/logs?limit=50"),
+    # a product adds the polls of its own busiest screens here
 ]
 W = [m[0] for m in MIX]
 

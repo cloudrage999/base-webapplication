@@ -89,7 +89,7 @@ func metrics(w http.ResponseWriter, _ *http.Request) {
 	b.WriteString("marketsim_dockerhealth_up 1\n")
 	for _, c := range list {
 		name := strings.TrimPrefix(c.Names[0], "/")
-		if !strings.HasPrefix(name, prefix) && name != "redpanda" {
+		if !strings.HasPrefix(name, prefix) {
 			continue
 		}
 		var in inspect
@@ -209,7 +209,7 @@ func healLoop(every time.Duration) {
 		}
 		for _, c := range list {
 			name := strings.TrimPrefix(c.Names[0], "/")
-			if !strings.HasPrefix(name, prefix) && name != "redpanda" {
+			if !strings.HasPrefix(name, prefix) {
 				continue
 			}
 			var in inspect
