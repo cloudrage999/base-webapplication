@@ -2,11 +2,11 @@
 
 * single-flight inside the process: N concurrent requests for one key run ONE loader (asyncio future).
 * single-flight across backends: a short Redis lock (SET NX PX) elects one loader; the others poll L2.
-  Result: 4 backends x many users polling the same order book cost Oracle one query per TTL.
+  Result: 4 backends x many users reading the same expensive answer cost its source one query per TTL.
 * stale-on-error: a longer-lived copy is kept; if the loader fails the stale value is served (marked
-  stale=True) instead of an error, so a blip at Oracle does not blank every Market View.
-* keys are namespaced by a FINGERPRINT of the Oracle credentials (not the user id): users who log in to the
-  same database as the same Oracle account share entries; different credentials never do.
+  stale=True) instead of an error, so a blip at the source does not blank every screen.
+* callers namespace keys by what makes an answer differ (e.g. a fingerprint of the credentials used to load it,
+  never the user id): users who would get the same answer share the entry, different credentials never do.
 Values must be JSON-serialisable (orjson).
 """
 from __future__ import annotations

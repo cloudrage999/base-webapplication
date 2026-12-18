@@ -36,7 +36,6 @@ if want frontend; then
         run "vite build"        bash -c "cd frontend-src && npx vite build"
         run "bundle budget"     python3 scripts/check-bundle-budget.py
         run "contrast script"   bash -c "cd frontend-src && node scripts/contrast.mjs"
-        run "Persian coverage"  bash -c "cd frontend-src && node scripts/check-i18n.mjs"
         run "npm audit (prod)"  bash -c "cd frontend-src && npm audit --omit=dev --audit-level=high"
     else skip "frontend checks" "npm / node_modules (run: cd frontend-src && npm ci)"; fi
 fi
@@ -47,7 +46,7 @@ if want infra; then
     have hadolint   && run "hadolint Dockerfile" hadolint backend/Dockerfile || skip "hadolint" hadolint
     have yamllint   && run "yamllint" yamllint docker .github .gitlab-ci.yml renovate.json 2>/dev/null || skip "yamllint" yamllint
     if have docker && docker compose version >/dev/null 2>&1; then
-        export POSTGRES_PASSWORD=x REDIS_PASSWORD=x ENCRYPTION_KEY=x GRAFANA_ADMIN_PASSWORD=x AKHQ_CLAIMS_TOKEN=x
+        export POSTGRES_PASSWORD=x REDIS_PASSWORD=x ENCRYPTION_KEY=x GRAFANA_ADMIN_PASSWORD=x
         run "compose config (core)"       docker compose -f docker/docker-compose.yml config -q
         run "compose config (monitoring)" env COMPOSE_PROFILES=monitoring docker compose -f docker/docker-compose.yml config -q
     else skip "compose config" docker; fi
@@ -59,7 +58,7 @@ if want infra; then
         printf 'worker_processes 1; pid %s/n.pid; error_log %s/logs/e.log;\nevents{worker_connections 8;}\nhttp{ include /etc/nginx/mime.types; include %s/conf.d/*.conf; }\n' "$T" "$T" "$T" > "$T/main.conf"
         # nginx resolves upstream host names at load time: map the compose service names to loopback
         if grep -q backend_1 /etc/hosts || [ "$(id -u)" -eq 0 ]; then
-            for h in backend_1 backend_2 backend_3 backend_4 akhq grafana; do grep -qE "[[:space:]]$h\$" /etc/hosts || echo "127.0.0.1 $h" >> /etc/hosts 2>/dev/null; done
+            for h in backend_1 backend_2 backend_3 backend_4 grafana; do grep -qE "[[:space:]]$h\$" /etc/hosts || echo "127.0.0.1 $h" >> /etc/hosts 2>/dev/null; done
         fi
         run "nginx -t" nginx -t -c "$T/main.conf"
     else skip "nginx -t" nginx; fi

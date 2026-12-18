@@ -1,14 +1,52 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["config:recommended"],
-  "schedule": ["before 6am on monday"],
+  "extends": [
+    "config:recommended"
+  ],
+  "schedule": [
+    "before 6am on monday"
+  ],
   "prConcurrentLimit": 4,
   "packageRules": [
-    { "matchManagers": ["pip_requirements"], "groupName": "python deps", "matchUpdateTypes": ["minor", "patch"] },
-    { "matchManagers": ["npm"], "groupName": "frontend deps", "matchUpdateTypes": ["minor", "patch"] },
-    { "matchManagers": ["docker-compose", "dockerfile"], "groupName": "container images" },
-    { "matchPackageNames": ["bcrypt", "passlib"], "enabled": false },
-    { "matchPackageNames": ["docker.redpanda.com/redpandadata/redpanda"], "enabled": false }
+    {
+      "matchManagers": [
+        "pip_requirements"
+      ],
+      "groupName": "python deps",
+      "matchUpdateTypes": [
+        "minor",
+        "patch"
+      ]
+    },
+    {
+      "matchManagers": [
+        "npm"
+      ],
+      "groupName": "frontend deps",
+      "matchUpdateTypes": [
+        "minor",
+        "patch"
+      ]
+    },
+    {
+      "matchManagers": [
+        "docker-compose",
+        "dockerfile"
+      ],
+      "groupName": "container images"
+    },
+    {
+      "matchPackageNames": [
+        "bcrypt",
+        "passlib"
+      ],
+      "enabled": false
+    }
   ],
-  "vulnerabilityAlerts": { "enabled": true, "labels": ["security"] }
+  "vulnerabilityAlerts": {
+    "enabled": true,
+    "labels": [
+      "security"
+    ]
+  }
 }

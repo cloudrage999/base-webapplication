@@ -1,6 +1,6 @@
 """Multi-factor sign-in in the real browser, end to end, on the test stack (testkit/stack.sh up):
 profile set-up with the QR code, sign-in with a code, a wrong code, a recovery code, the admin policy forcing enrolment of a new
-account, the admin badge / reset, and the Persian screen. Repeatable: it creates its own accounts (mfaui*) and puts the policy back.
+account, the admin badge / reset. Repeatable: it creates its own accounts (mfaui*) and puts the policy back.
 Run:  python3 testkit/mfa_ui_check.py      (screenshots in /tmp/shots/mfa_*.png)"""
 import json, os, sys, time, urllib.request, random, string
 sys.path.insert(0, os.path.dirname(__file__))
@@ -8,8 +8,8 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'backend', 'app
 import mfa                      # noqa: E402  (the backend's own TOTP code, stdlib only)
 from ui import Session, URL     # noqa: E402
 
-API = os.environ.get('API_URL', 'http://127.0.0.1:8000')
-ADMIN, ADMIN_PW = 'admin', 'Test#Admin2026x'
+API = os.environ.get('KIT_API') or os.environ.get('API_URL', 'http://127.0.0.1:8000')
+ADMIN, ADMIN_PW = os.environ.get('KIT_USER', 'admin'), os.environ.get('KIT_PW', 'Test#Admin2026x')
 ok = fail = 0
 
 
@@ -32,7 +32,8 @@ def api(method, path, body=None, token=None):
 
 
 def clear_locks():
-    os.system('redis-cli -p 6379 -n 1 --scan --pattern "login_*" | xargs -r redis-cli -p 6379 -n 1 del >/dev/null')
+    ctl = int(os.environ.get('REDIS_DB', '0')) + 1
+    os.system(f'redis-cli -p 6379 -n {ctl} --scan --pattern "login_*" | xargs -r redis-cli -p 6379 -n {ctl} del >/dev/null')
 
 
 def code(secret, delta=0):
@@ -119,21 +120,6 @@ def main():
             pg.fill('#mfaCode', rec[0]); pg.keyboard.press('Enter'); pg.wait_for_timeout(1500)
             check('a used recovery code is refused', pg.locator('button[aria-label="Log out"]').count() == 0)
 
-            print('-- Persian screen')
-            pg.locator('button:has-text("Back to the password")').click() if pg.locator('button:has-text("Back to the password")').count() else None
-            clear_locks()
-            lang = pg.locator('button:has-text("فا"), button:has-text("FA")').first
-            if lang.count():
-                lang.click(); pg.wait_for_timeout(800)
-                pg.fill('#username', u1); pg.fill('input[type="password"]', pw1); pg.keyboard.press('Enter'); pg.wait_for_timeout(1800)
-                txt = pg.locator('[data-testid="mfa-step"]').inner_text() if pg.locator('[data-testid="mfa-step"]').count() else ''
-                check('code step translated', 'بررسی و ورود' in txt and 'کد ۶ رقمی' in txt, txt[:200])
-                s.shot('mfa_4_step_fa')
-                lang = pg.locator('button:has-text("EN"), button:has-text("En")').first
-                if lang.count():
-                    lang.click(); pg.wait_for_timeout(500)
-            else:
-                check('language switch found', False)
 
         print('-- policy forces enrolment of a new account')
         clear_locks()

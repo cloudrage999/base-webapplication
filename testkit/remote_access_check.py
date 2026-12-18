@@ -5,13 +5,15 @@ def ok(c, m):
     print(('PASS ' if c else 'FAIL ') + m)
     if not c: sys.exit(1)
 a = Api(); a.login(); c = a.call
-PW = 'Remote#Test2026x'
+PW = f'Remote#T{int(time.time()) % 10**7}x'        # a new one every run: a reset to an earlier password is refused (history)
 us = c('GET', '/api/admin/users'); us = us.get('users', us) if isinstance(us, dict) else us
 u = next((x for x in us if x['username'] == 'ratest1'), None)
 if not u:
     print(c('POST', '/api/admin/users', {'username': 'ratest1', 'password': PW, 'role': 'user'}))
     us = c('GET', '/api/admin/users'); us = us.get('users', us) if isinstance(us, dict) else us
     u = next(x for x in us if x['username'] == 'ratest1')
+else:
+    rr = c('POST', f"/api/admin/users/{u['id']}/reset-password", {'new_password': PW}); ok(not rr.get('_error'), f'test user password reset {rr}')
 for s in c('GET', '/api/infra/servers'):
     if s['name'].startswith('RA '): c('DELETE', f"/api/infra/servers/{s['id']}")
 win = c('POST', '/api/infra/servers', {'name': 'RA Windows', 'transport': 'ssh', 'host': '127.0.0.1', 'username': 'CORP\\tester', 'password': 'Win#pw', 'os_family': 'windows', 'monitor': True, 'protocols': ['rdp'], 'rdp_port': 4822})
@@ -21,7 +23,7 @@ ok(t['ok'] and t['stages'][0]['stage'] == 'rdp', f"rdp port test: {t['stages']}"
 ov = c('GET', '/api/infra/overview'); st = [x for x in ov['servers'] if x['id'] == win['id']][0]['state']
 ok(st == 'remote_only', f'overview state {st}')
 c('PUT', '/api/infra/settings', {'allow_terminal': True})
-u2 = Api(); PW += 'z'; r = u2.call('POST', '/api/auth/login', {'username': 'ratest1', 'password': PW}); u2.tok = r.get('access_token')
+u2 = Api(); r = u2.call('POST', '/api/auth/login', {'username': 'ratest1', 'password': PW}); u2.tok = r.get('access_token')
 if r.get('must_change_password') or r.get('password_change_required'):
     print('change pw', u2.call('POST', '/api/auth/change-password', {'current_password': PW, 'new_password': PW + 'z'})); PW += 'z'
     r = u2.call('POST', '/api/auth/login', {'username': 'ratest1', 'password': PW}); u2.tok = r.get('access_token')

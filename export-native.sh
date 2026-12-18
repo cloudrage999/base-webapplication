@@ -1,11 +1,10 @@
 #!/usr/bin/env bash
 # export-native.sh -- run on the ONLINE machine. Builds ONE tarball that installs App Base WITHOUT Docker on a raw,
-# offline Ubuntu server: PostgreSQL, Redis, nginx, a Python venv with every wheel, the Go daemons (respd/hubd), systemd units.
+# offline Ubuntu server: PostgreSQL, Redis, nginx, a Python venv with every wheel, systemd units.
 #
 #   ./export-native.sh --ubuntu 24.04            the SERVER's release: 22.04 | 23.04 | 23.10 | 24.04   (default 24.04)
 #   ./export-native.sh --ubuntu 23.10 --out ~/transfer
 #   options: --skip-frontend-build   use the existing frontend-src/dist
-#            --no-go                 do not build respd/hubd (install-native.sh then runs without them: not recommended)
 #            --index URL             package index for the wheels (default $PIP_INDEX_URL or https://pypi.org/simple)
 #
 # The packages and wheels must match the SERVER's Ubuntu (its Python: 22.04=3.10, 23.x=3.11, 24.04=3.12), not this machine's, so
@@ -13,7 +12,7 @@
 # for that Python. Output: appbase-native_ubuntu<rel>_<arch>_<date>.tar.gz (+ .sha256).
 # On the server:  tar xzf <file> && cd appbase-native_* && sudo ./install-native.sh --host <server-ip>
 set -Eeuo pipefail
-UBU=24.04; OUT_BASE="$(pwd)"; SKIP_FE=0; NO_GO=0; INDEX="${PIP_INDEX_URL:-https://pypi.org/simple}"
+UBU=24.04; OUT_BASE="$(pwd)"; SKIP_FE=0; INDEX="${PIP_INDEX_URL:-https://pypi.org/simple}"
 die()  { echo "!! $*" >&2; exit 1; }
 say()  { printf '==> %s\n' "$*"; }
 while [ $# -gt 0 ]; do
@@ -21,7 +20,6 @@ while [ $# -gt 0 ]; do
         --ubuntu) UBU="${2:?}"; shift ;;
         --out) OUT_BASE="${2:?}"; shift ;;
         --skip-frontend-build) SKIP_FE=1 ;;
-        --no-go) NO_GO=1 ;;
         --index) INDEX="${2:?}"; shift ;;
         -h|--help) sed -n '2,/^set -E/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) die "unknown option $1" ;;
@@ -33,10 +31,10 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; cd "$HERE"
 for f in install-native.sh prereqs-fetch-inner.sh backend/requirements.lock docker/fetch-wheels.py docker/nginx.conf docker/generate_certs.sh; do [ -f "$f" ] || die "missing $f (run from the project root)"; done
 mkdir -p "$OUT_BASE"; OUT_BASE="$(cd "$OUT_BASE" && pwd)"
 ARCH=amd64; NAME="appbase-native_ubuntu${UBU}_${ARCH}_$(date +%Y%m%d)"
-W="$OUT_BASE/$NAME"; [ -e "$W" ] && die "$W already exists"; mkdir -p "$W"/{app,wheels,bin,conf}
+W="$OUT_BASE/$NAME"; [ -e "$W" ] && die "$W already exists"; mkdir -p "$W"/{app,wheels,conf}
 trap 'rc=$?; [ $rc -ne 0 ] && { rm -rf "$W"; echo "!! failed -- partial output removed" >&2; }; exit $rc' EXIT
 
-say "1/5 frontend"
+say "1/4 frontend"
 fe_fresh=0
 if [ -f frontend-src/dist/index.html ]; then
     if [ "$SKIP_FE" = 1 ] || [ -z "$(find frontend-src/src -newer frontend-src/dist/index.html -type f 2>/dev/null | head -1)" ]; then fe_fresh=1; fi
@@ -47,7 +45,7 @@ if [ "$fe_fresh" = 0 ]; then
     ( cd frontend-src && { [ -d node_modules ] || npm ci; } && npx vite build )
 fi
 
-say "2/5 python wheels for CPython $PYV (the server's python3 on Ubuntu $UBU)"
+say "2/4 python wheels for CPython $PYV (the server's python3 on Ubuntu $UBU)"
 rc=0; for t in 1 2 3; do
     if python3 docker/fetch-wheels.py --python "$PYV" --dest "$W/wheels" --index "$INDEX"; then rc=0; break; else rc=$?; fi
     [ "$rc" = 3 ] && break; echo "   attempt $t incomplete, retrying"; sleep 5
@@ -61,28 +59,13 @@ for l in open(sys.argv[1]):
     if m and not l.lstrip().startswith("#"): print(m.group(1))
 PY
 
-say "3/5 Go daemons (respd, hubd) -- static binaries"
-if [ "$NO_GO" = 1 ]; then echo "   skipped (--no-go)"; else
-    for d in respd hubd; do
-        if command -v go >/dev/null; then
-            ( cd tools/$d && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o "$W/bin/$d" . )
-        else
-            command -v docker >/dev/null && docker info >/dev/null 2>&1 || die "need 'go' or a running docker to build $d (or --no-go)"
-            docker run --rm -v "$HERE/tools/$d:/src:ro" -v "$W/bin:/out" -w /src -e CGO_ENABLED=0 -e GOFLAGS=-mod=mod golang:1.24-alpine \
-                sh -c "cp -r /src /build && cd /build && go build -trimpath -ldflags='-s -w' -o /out/$d . && chmod 755 /out/$d"
-            docker run --rm -v "$W/bin:/out" alpine chown -R "$(id -u):$(id -g)" /out
-        fi
-        echo "   built $d"
-    done
-fi
-
-say "4/5 OS packages for Ubuntu $UBU ($CODENAME): postgresql redis nginx python3-venv ..."
+say "3/4 OS packages for Ubuntu $UBU ($CODENAME): postgresql redis nginx python3-venv ..."
 command -v docker >/dev/null && docker info >/dev/null 2>&1 || die "docker is needed on THIS machine to download the packages for Ubuntu $UBU (the server needs none)"
 docker run --rm --platform linux/amd64 -e SOURCE=native -e OUT=/out -e CODENAME="$CODENAME" -e UBU="$UBU" \
     -v "$W:/out" -v "$HERE/prereqs-fetch-inner.sh:/inner.sh:ro" ubuntu:"$UBU" bash /inner.sh
 docker run --rm -v "$W:/out" ubuntu:"$UBU" chown -R "$(id -u):$(id -g)" /out
 
-say "5/5 application files"
+say "4/4 application files"
 cp -a backend/app/. "$W/app/"; find "$W/app" -name __pycache__ -prune -exec rm -rf {} + ; rm -f "$W/app/dump.rdb"
 mkdir -p "$W/app/static" "$W/scripts"; cp -a frontend-src/dist/. "$W/app/static/"
 cp -a backend/scripts/. "$W/scripts/"; cp backend/schema.sql "$W/scripts/schema.sql"; find "$W/scripts" -name __pycache__ -prune -exec rm -rf {} +

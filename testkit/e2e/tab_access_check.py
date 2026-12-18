@@ -18,7 +18,8 @@ def check(name, cond, extra=''):
 
 
 def main():
-    os.system('redis-cli -p 6379 -n 1 --scan --pattern "login_*" | xargs -r redis-cli -p 6379 -n 1 del >/dev/null')
+    ctl = int(os.environ.get('REDIS_DB', '0')) + 1
+    os.system(f'redis-cli -p 6379 -n {ctl} --scan --pattern "login_*" | xargs -r redis-cli -p 6379 -n {ctl} del >/dev/null')
     a = Api(); a.login(); c = a.call
     import time as _t
     PW = f'Tabs#T{int(_t.time()) % 10**7}x'           # a new one every run: a reset to an earlier password is refused (password history)
@@ -39,36 +40,41 @@ def main():
     check('test user signed in', bool(u2.tok), r)
 
     d = c('GET', '/api/admin/tab-access')
-    check('the admin sees the tabs and the people', 'orders' in d.get('tabs', []) and any(x['id'] == u['id'] for x in d.get('users', [])), d)
-    r = c('PUT', f"/api/admin/tab-access/{u['id']}", {'hidden': ['orders', 'logs', 'nonsense']})
-    check('hide Orders and Logs (unknown ids dropped)', r.get('hidden') == ['orders', 'logs'], r)
-    check("the user's /me lists them", u2.call('GET', '/api/auth/me').get('hidden_tabs') == ['orders', 'logs'])
+    H = d.get('tabs', [])                                 # the tabs that can be hidden (the product's own, Team Workspace, Logs)
+    check('the admin sees the tabs and the people', 'logs' in H and any(x['id'] == u['id'] for x in d.get('users', [])), d)
+    r = c('PUT', f"/api/admin/tab-access/{u['id']}", {'hidden': ['logs', 'nonsense']})
+    check('hide Logs (unknown ids dropped)', r.get('hidden') == ['logs'], r)
+    check("the user's /me lists it", u2.call('GET', '/api/auth/me').get('hidden_tabs') == ['logs'])
     check('a user cannot change tab access', u2.call('GET', '/api/admin/tab-access').get('_error') == 403)
-    allt = d['tabs']
-    check('hiding every tab is refused', c('PUT', f"/api/admin/tab-access/{u['id']}", {'hidden': allt}).get('_error') == 400)
-    me = next(x for x in d['users'] if x['username'] == 'admin')
-    check('an administrator cannot be restricted', c('PUT', f"/api/admin/tab-access/{me['id']}", {'hidden': ['orders']}).get('_error') == 400)
+    check('hiding every tab is refused', c('PUT', f"/api/admin/tab-access/{u['id']}", {'hidden': H}).get('_error') == 400)
+    me = next(x for x in d['users'] if x['username'] == os.environ.get('KIT_USER', 'admin'))
+    check('an administrator cannot be restricted', c('PUT', f"/api/admin/tab-access/{me['id']}", {'hidden': ['logs']}).get('_error') == 400)
     check("the admin's own /me hides nothing", c('GET', '/api/auth/me').get('hidden_tabs') == [])
+    other = next(t for t in H if t != 'logs')            # a tab that stays visible
 
+    NAV = '[role=tablist][aria-label="Main sections"] [role=tab]'
     with Session() as s:
         pg = s.page; pg.goto(URL); pg.wait_for_timeout(1500)
         pg.fill('input[autocomplete="username"], input[name="username"], #username', 'tabtest1')
         pg.fill('input[type="password"]', PW); pg.keyboard.press('Enter'); pg.wait_for_timeout(3500)
-        ids = pg.eval_on_selector_all('[role=tablist][aria-label="Main sections"] [role=tab]', 'els => els.map(e => e.id)')
-        check('the app shows the other tabs only', 'tab-orders' not in ids and 'tab-logs' not in ids and 'tab-dashboard' in ids and 'tab-marketView' in ids, ids)
-        pg.click('#tab-marketView'); pg.mouse.move(900, 500); pg.wait_for_timeout(1200)
+        ids = pg.eval_on_selector_all(NAV, 'els => els.map(e => e.id)')
+        check('the app shows the other tabs only', 'tab-logs' not in ids and 'tab-home' in ids and f'tab-{other}' in ids, ids)
+        c('PUT', f"/api/admin/tab-access/{u['id']}", {'hidden': []}); pg.wait_for_timeout(3000)
+        ids = pg.eval_on_selector_all(NAV, 'els => els.map(e => e.id)')
+        check('shown again at once when the admin allows it', 'tab-logs' in ids, ids)
+        pg.click('#tab-logs'); pg.mouse.move(900, 500); pg.wait_for_timeout(1200)
         # the admin hides the tab this person is on, while they are signed in
-        c('PUT', f"/api/admin/tab-access/{u['id']}", {'hidden': ['orders', 'logs', 'marketView']})
+        c('PUT', f"/api/admin/tab-access/{u['id']}", {'hidden': ['logs']})
         pg.wait_for_timeout(3000)
-        ids2 = pg.eval_on_selector_all('[role=tablist][aria-label="Main sections"] [role=tab]', 'els => els.map(e => e.id)')
-        sel = pg.eval_on_selector('[role=tablist][aria-label="Main sections"] [role=tab][aria-selected=true]', 'e => e.id')
-        check('a change applies at once: the tab is gone and the screen moved to another tab', 'tab-marketView' not in ids2 and sel != 'tab-marketView', (ids2, sel))
+        ids2 = pg.eval_on_selector_all(NAV, 'els => els.map(e => e.id)')
+        sel = pg.eval_on_selector(f'{NAV}[aria-selected=true]', 'e => e.id')
+        check('a change applies at once: the tab is gone and the screen moved to another tab', 'tab-logs' not in ids2 and sel != 'tab-logs', (ids2, sel))
         s.shot('tab_access_user')
         errs = [e for e in s.errors if 'tabs' in e.lower()]
         check('no errors in the browser', not errs, errs)
         pg.reload(); pg.wait_for_timeout(3500)
-        ids3 = pg.eval_on_selector_all('[role=tablist][aria-label="Main sections"] [role=tab]', 'els => els.map(e => e.id)')
-        check('after a reload the same tabs', 'tab-marketView' not in ids3 and 'tab-orders' not in ids3, ids3)
+        ids3 = pg.eval_on_selector_all(NAV, 'els => els.map(e => e.id)')
+        check('after a reload the same tabs', 'tab-logs' not in ids3, ids3)
 
     r = c('PUT', f"/api/admin/tab-access/{u['id']}", {'hidden': []})
     check('back to every tab', r.get('hidden') == [])

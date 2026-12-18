@@ -4,7 +4,7 @@
 #   ./secretsctl.sh list                 which secrets exist, length + fingerprint (never the value)
 #   ./secretsctl.sh render               docker/.env  ->  docker/secrets/<name>  (Docker secrets, 0700 dir)
 #   ./secretsctl.sh check                fail on missing / default / weak / world-readable secrets
-#   ./secretsctl.sh rotate <name>        redis_password | akhq_claims_token | grafana_admin_password | hubd_token
+#   ./secretsctl.sh rotate <name>        redis_password | grafana_admin_password
 #                                        (postgres: ./rotate-db-password.sh ; encryption_key: never --
 #                                         see "re-encryption" below)
 #   ./secretsctl.sh backup <file.enc>    AES-256 encrypted archive of .env, secrets/, certs/ (passphrase prompt,
@@ -16,29 +16,28 @@
 #   docker/secrets/*      derived copies handed to containers as Docker secrets (files under /run/secrets),
 #                         so no password appears in `docker inspect`, process environments or compose output.
 #   Containers read <NAME>_FILE (backend: backend/app/config.py read_secret; postgres: POSTGRES_PASSWORD_FILE;
-#   grafana: GF_*__FILE; redis: command reads the file).  A few third-party images only take env vars
-#   (redis_exporter, AKHQ); those two still get theirs from .env through compose.
+#   grafana: GF_*__FILE; redis: command reads the file).  One third-party image only takes an env var
+#   (redis_exporter); it still gets its password from .env through compose.
 #
-# ENCRYPTION_KEY: encrypts hub/DB credentials stored in Postgres. Changing it makes them unreadable. To rotate,
+# ENCRYPTION_KEY: encrypts the server credentials stored in Postgres. Changing it makes them unreadable. To rotate,
 #   decrypt+re-encrypt every stored credential first (not automated here on purpose); BACK IT UP with `backup`.
 set -Eeuo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
 ENV_FILE=.env; SDIR=secrets
-NAMES=(postgres_password redis_password encryption_key akhq_claims_token grafana_admin_password backup_passphrase hubd_token)
+NAMES=(postgres_password redis_password encryption_key grafana_admin_password backup_passphrase)
 declare -A VAR=([postgres_password]=POSTGRES_PASSWORD [redis_password]=REDIS_PASSWORD [encryption_key]=ENCRYPTION_KEY
-                [akhq_claims_token]=AKHQ_CLAIMS_TOKEN [grafana_admin_password]=GRAFANA_ADMIN_PASSWORD [backup_passphrase]=BACKUP_PASSPHRASE [hubd_token]=HUBD_TOKEN)
+                [grafana_admin_password]=GRAFANA_ADMIN_PASSWORD [backup_passphrase]=BACKUP_PASSPHRASE)
 die() { echo "!! $*" >&2; exit 1; }
 say() { echo "==> $*"; }
 get() { [ -f "$ENV_FILE" ] && grep -E "^$1=" "$ENV_FILE" | tail -n1 | cut -d= -f2- | tr -d '\r' || true; }
 fp()  { printf %s "$1" | sha256sum | cut -c1-8; }
 
 cmd_render() {
-    local n   # cmd_rotate has its own 'n': without this the loop below overwrote it ('rotated hubd_token' was printed for every secret)
+    local n   # cmd_rotate has its own 'n': without this the loop below overwrote it
     [ -f "$ENV_FILE" ] || die "$ENV_FILE not found (run ./bootstrap-secrets.sh)"
     umask 077; mkdir -p "$SDIR"; chmod 700 "$SDIR"
     for n in "${NAMES[@]}"; do
         v="$(get "${VAR[$n]}")"
-        if [ -z "$v" ] && [ "$n" = hubd_token ]; then v="$(openssl rand -hex 32)"; set_kv HUBD_TOKEN "$v"; echo "   generated HUBD_TOKEN"; fi   # backend <-> hubd
         if [ -z "$v" ] && [ "$n" = backup_passphrase ]; then v="$(openssl rand -base64 33 | tr -d '\n')"; set_kv BACKUP_PASSPHRASE "$v"; echo "   generated BACKUP_PASSPHRASE - copy it somewhere safe OFF this server (backups cannot be opened without it)"; fi
         [ -n "$v" ] || { echo "   skip $n (${VAR[$n]} not in .env)"; continue; }
         # the file must be readable by the (non-root) container user; the 0700 directory is the real gate
@@ -81,15 +80,11 @@ cmd_rotate() {
         redis_password)    set_kv REDIS_PASSWORD "$new"; cmd_render
             docker compose -f docker-compose.yml up -d --no-build --pull never --force-recreate redis
             docker compose -f docker-compose.yml up -d --no-build --pull never --force-recreate $(docker compose -f docker-compose.yml config --services | grep -E '^(backend|redis-exporter)') ;;
-        akhq_claims_token) set_kv AKHQ_CLAIMS_TOKEN "$new"; cmd_render
-            docker compose -f docker-compose.yml up -d --no-build --pull never --force-recreate akhq $(docker compose -f docker-compose.yml config --services | grep -E '^backend') ;;
         grafana_admin_password) set_kv GRAFANA_ADMIN_PASSWORD "${new:0:24}"; cmd_render
             docker compose -f docker-compose.yml exec -T grafana grafana cli admin reset-admin-password "${new:0:24}" >/dev/null 2>&1 || echo "   (grafana not running: new password applies on next start of a fresh grafana volume)" ;;
-        hubd_token) set_kv HUBD_TOKEN "$new"; cmd_render
-            docker compose -f docker-compose.yml up -d --no-build --pull never --force-recreate hubd $(docker compose -f docker-compose.yml config --services | grep -E '^backend') ;;
         postgres_password) die "use ./rotate-db-password.sh (it also ALTERs the role)" ;;
-        encryption_key)    die "refusing: stored hub/DB credentials are encrypted with it (see header)" ;;
-        *) die "usage: secretsctl.sh rotate redis_password|akhq_claims_token|grafana_admin_password|hubd_token" ;;
+        encryption_key)    die "refusing: the stored server credentials are encrypted with it (see header)" ;;
+        *) die "usage: secretsctl.sh rotate redis_password|grafana_admin_password" ;;
     esac
     say "rotated $n"
 }

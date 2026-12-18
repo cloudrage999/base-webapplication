@@ -69,7 +69,6 @@ RELEASE_PATHS=(
     docker/docker-compose.yml
     docker/docker-compose.debug.yml
     docker/nginx.conf
-    docker/nginx-akhq-claims-auth.sh
     docker/generate_certs.sh
     docker/bootstrap-secrets.sh
     docker/secretsctl.sh
@@ -84,13 +83,12 @@ RELEASE_PATHS=(
     docker/replica
     docker/envctl.sh
     docker/slotsctl.py
-    docker/akhq
     docker/monitoring
     backend/schema.sql
 )
-# Documentation travels with the bundle so the offline server has it: the six guides as PDF, English and Persian
-# (installed under <DIR>/docs/en and <DIR>/docs/fa; the .docx sources stay in the repository).
-DOC_FILES=(docs/en/*_EN.pdf docs/fa/*_FA.pdf)
+# Documentation travels with the bundle so the offline server has it: the guides as PDF
+# (installed under <DIR>/docs/en; the .docx sources stay in the repository).
+DOC_FILES=(docs/en/*_EN.pdf)
 # Installed on the server only if it has no copy (after that the server's copy is the truth).
 DEFAULT_PATHS=(docker/resources.conf)
 # Created/owned by the server; compose reads them but they must never be shipped from here.
@@ -258,7 +256,7 @@ done < "$OUT_DIR/.tmp/app-images"
 # Prove every backend image can import what the app and the migration script need BEFORE it goes into a bundle.
 while read -r img; do
     case "$img" in appbase-backend:*)
-        if docker run --rm --entrypoint python "$img" -c "import asyncpg, fastapi, uvicorn, redis, sqlalchemy, oracledb, confluent_kafka, kafka, cryptography, numpy, orjson, httpx, passlib, yaml, pydantic, prometheus_client" 2>"$OUT_DIR/.tmp/smoke.err"; then
+        if docker run --rm --entrypoint python "$img" -c "import asyncpg, fastapi, uvicorn, redis, sqlalchemy, cryptography, numpy, orjson, httpx, passlib, bcrypt, asyncssh, pydantic, pydantic_settings, prometheus_client, multipart" 2>"$OUT_DIR/.tmp/smoke.err"; then
             note "smoke test ok: $img can import its Python dependencies"
         else
             cat "$OUT_DIR/.tmp/smoke.err" >&2
@@ -269,7 +267,7 @@ done < "$OUT_DIR/.tmp/app-images"
 
 echo "==> [3/7] Saving images"
 if [ "$FULL_IMAGES" = 1 ]; then cp "$OUT_DIR/images.required" "$OUT_DIR/.tmp/to-save"
-else cp "$OUT_DIR/.tmp/app-images" "$OUT_DIR/.tmp/to-save"; note "update bundle: application images only (--full-images adds postgres/redis/redpanda/nginx/monitoring/...)"; fi
+else cp "$OUT_DIR/.tmp/app-images" "$OUT_DIR/.tmp/to-save"; note "update bundle: application images only (--full-images adds postgres/redis/nginx/guacd/monitoring/...)"; fi
 while read -r img; do
     [ -z "$img" ] && continue
     if ! docker image inspect "$img" >/dev/null 2>&1; then note "$img not present locally -- pulling"; docker pull "$img"; fi
@@ -296,7 +294,7 @@ for f in "${RELEASE_PATHS[@]}" "${EXTRA[@]+"${EXTRA[@]}"}"; do
     if ship "$f" files; then note "$f"; else echo "    !! $f not found -- skipped"; fi
 done
 ndocs=0; for d in "${DOC_FILES[@]}"; do [ -f "$d" ] && ship "$d" files && ndocs=$((ndocs+1)); done
-[ "$ndocs" -gt 0 ] && note "docs: $ndocs guide PDF(s) (docs/en, docs/fa)" || echo "    !! no guide PDFs found under docs/en, docs/fa (scripts/docs/build_guides.py builds them) -- skipped"
+[ "$ndocs" -gt 0 ] && note "docs: $ndocs guide PDF(s) (docs/en)" || echo "    !! no guide PDFs found under docs/en (scripts/docs/build_guides.py builds them) -- skipped"
 for f in "${DEFAULT_PATHS[@]}"; do ship "$f" defaults && note "defaults: $f (installed only if missing)" || echo "    !! default file $f not found -- skipped"; done
 [ -f "$OUT_DIR/files/$COMPOSE_FILE" ] || die "$COMPOSE_FILE is not in the release file list (RELEASE_PATHS / COMPOSE_FILE mismatch)"
 for s in import-on-offline.sh manage.sh preflight-check.sh; do [ -f "$s" ] || die "$s not found next to this script (project root)"; done

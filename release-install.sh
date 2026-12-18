@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # install.sh -- the single entry point inside appbase-release_<version>.tar.gz. Run it on the server, from this folder.
 #
-#   ./install.sh [--dir DIR] [--host IP-or-NAME] [--plan] [--yes] [--tune] [--seed] [--enable-hubd]  [... any importer option]
+#   ./install.sh [--dir DIR] [--host IP-or-NAME] [--plan] [--yes] [--tune] [--seed]  [... any importer option]
 #
 # It looks at the server, prints what it found and what it WILL do, then does it:
 #   A  no Docker                       -> install Docker + Compose from this package (Ubuntu 24.04 only), then FIRST install

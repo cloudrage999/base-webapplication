@@ -8,7 +8,7 @@ done
 echo "== podman =="; podman info --format '  rootless={{.Host.Security.Rootless}} graphDriver={{.Store.GraphDriver}} cgroups={{.Host.CgroupsVersion}} runRoot={{.Store.RunRoot}}' 2>&1 | head -n3
 podman compose version 2>&1 | head -n2 | sed 's/^/  compose: /'
 echo "== registries reachable from here =="
-for u in https://registry-1.docker.io/v2/ https://docker.redpanda.com/v2/ https://quay.io/v2/ https://gcr.io/v2/ https://ghcr.io/v2/ https://pypi.org/simple/ https://registry.npmjs.org/ https://download.docker.com/linux/ubuntu/; do
+for u in https://registry-1.docker.io/v2/ https://quay.io/v2/ https://gcr.io/v2/ https://ghcr.io/v2/ https://pypi.org/simple/ https://registry.npmjs.org/ https://download.docker.com/linux/ubuntu/; do
   printf '  %-48s %s\n' "$u" "$(curl -s -o /dev/null -m 8 -w '%{http_code}' "$u" 2>/dev/null || echo fail)"
 done
 echo "== proxy / CA =="; env | grep -i -E '^(http|https|no)_proxy=' | sed 's/^/  /'; ls /etc/pki/ca-trust/source/anchors 2>/dev/null | head -5 | sed 's/^/  anchor: /'

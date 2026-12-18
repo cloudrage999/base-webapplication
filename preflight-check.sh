@@ -8,7 +8,7 @@
 #
 # It can run on a RAW Ubuntu 24.04 (before Docker exists): a missing Docker is reported as "install the prerequisites",
 # not as a crash. Everything it checks is read-only except --fix, which writes /etc/sysctl.d/99-appbase.conf
-# (vm.overcommit_memory=1 for Redis, fs.aio-max-nr for Redpanda) and applies it.
+# (vm.overcommit_memory=1 for Redis) and applies it.
 #
 # Result lines:  ok  = fine   WARN = works, but you should look   FAIL = the stack will not start / run correctly
 set -uo pipefail
@@ -33,7 +33,7 @@ else warn "this is ${PRETTY_NAME:-an unknown OS}; the shipped packages and tests
 arch="$(dpkg --print-architecture 2>/dev/null || uname -m)"
 case "$arch" in amd64|x86_64) ok "CPU architecture $arch" ;; *) warn "CPU architecture $arch: the images in the bundle are built for amd64" ;; esac
 cpus="$(nproc 2>/dev/null || echo 1)"; ram_mb="$(awk '/MemTotal/{printf "%d",$2/1024}' /proc/meminfo 2>/dev/null || echo 0)"
-[ "$cpus" -ge 4 ] && ok "$cpus CPU cores" || { [ "$cpus" -ge 2 ] && warn "only $cpus CPU cores (4+ recommended: 4 backends, Redpanda, Postgres, hubd/respd)" || fail "only $cpus CPU core"; }
+[ "$cpus" -ge 4 ] && ok "$cpus CPU cores" || { [ "$cpus" -ge 2 ] && warn "only $cpus CPU cores (4+ recommended: 4 backends, Postgres, the desktop gateway and monitoring)" || fail "only $cpus CPU core"; }
 if   [ "$ram_mb" -ge 15000 ]; then ok "$ram_mb MB RAM"
 elif [ "$ram_mb" -ge 7500 ];  then warn "$ram_mb MB RAM (16 GB+ recommended; resourcectl sizes the containers to what exists)"
 else fail "$ram_mb MB RAM is too little for the whole stack (8 GB is the practical minimum)"; fi
@@ -91,22 +91,20 @@ for port in 80 443; do
 done
 if command -v timedatectl >/dev/null 2>&1; then
     if [ "$(timedatectl show -p NTPSynchronized --value 2>/dev/null)" = yes ]; then ok "clock is synchronised (NTP)"
-    else warn "clock is NOT NTP-synchronised: TLS validity, session cookies and the MMTP date/time fields depend on it (point chrony/timesyncd at your internal time source)"; fi
+    else warn "clock is NOT NTP-synchronised: TLS validity, session cookies, audit and recording times depend on it (point chrony/timesyncd at your internal time source)"; fi
 fi
 if command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q 'Status: active'; then
     ufw status 2>/dev/null | grep -qE '(^|\s)(443|443/tcp)\s' && ok "ufw is active and allows 443" || warn "ufw is active: allow 443 (and 80) or users cannot reach the site. NOTE: Docker-published ports bypass ufw anyway"
 fi
 
-hdr "Kernel settings (Redis / Redpanda)"
+hdr "Kernel settings (Redis)"
 oc="$(cat /proc/sys/vm/overcommit_memory 2>/dev/null || echo ?)"
-aio="$(cat /proc/sys/fs/aio-max-nr 2>/dev/null || echo 0)"
 NEED_FIX=0
 [ "$oc" = 1 ] && ok "vm.overcommit_memory=1" || { warn "vm.overcommit_memory=$oc (Redis wants 1: background saves/AOF rewrites can fail under memory pressure)"; NEED_FIX=1; }
-[ "$aio" -ge 1048576 ] 2>/dev/null && ok "fs.aio-max-nr=$aio" || { warn "fs.aio-max-nr=$aio (Redpanda wants >= 1048576)"; NEED_FIX=1; }
 if [ "$FIX" = 1 ] && [ "$NEED_FIX" = 1 ]; then
     if [ "$(id -u)" != 0 ]; then fail "--fix needs root: sudo $0 --fix"
     else
-        printf 'vm.overcommit_memory = 1\nfs.aio-max-nr = 1048576\n' > /etc/sysctl.d/99-appbase.conf
+        printf 'vm.overcommit_memory = 1\n' > /etc/sysctl.d/99-appbase.conf
         sysctl --system >/dev/null 2>&1 && ok "applied and persisted in /etc/sysctl.d/99-appbase.conf" || warn "wrote /etc/sysctl.d/99-appbase.conf but 'sysctl --system' reported a problem"
     fi
 elif [ "$NEED_FIX" = 1 ]; then

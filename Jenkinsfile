@@ -1,6 +1,6 @@
 // Jenkins pipeline: pick the branch in Jenkins (Git/GitLab plugin), press Build -> ONE file comes out:
 //     build/appbase-release_<version>.tar.gz   (+ .sha256)
-// Build agent: Oracle Linux 10 with Podman (a temporary `docker` shim is used by make-release.sh; nothing is installed system-wide).
+// Build agent: a RHEL-family Linux (e.g. Oracle Linux, Rocky) with Podman (a temporary `docker` shim is used by make-release.sh; nothing is installed system-wide).
 // Server side: tar xzf ... && cd appbase-release_<version> && ./install.sh --dir /opt/appbase --host <ip>
 //   -> raw Ubuntu 24.04 / Docker only / existing installation are detected and handled by install.sh (see make-release.sh).
 pipeline {

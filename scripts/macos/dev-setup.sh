@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Developer workstation setup on macOS (Intel or Apple Silicon). Needs Docker Desktop (or OrbStack / Colima) and git.
-# On Apple Silicon the Go services, Postgres, Redis, nginx and the monitoring stack run natively (arm64). The backend image picks the
-# arm64 Oracle Instant Client by itself; its Python lock must cover aarch64 first (see docs/PLATFORM_SUPPORT.md), until then:
+# On Apple Silicon Postgres, Redis, nginx, guacd and the monitoring stack run natively (arm64). A native arm64 backend needs its
+# Python lock to cover aarch64 first (LOCK_ARCHS below); until then:
 #   export DOCKER_DEFAULT_PLATFORM=linux/amd64     # backend under Rosetta emulation: works, slower to build
 set -Eeuo pipefail
 cd "$(dirname "$0")/../.."

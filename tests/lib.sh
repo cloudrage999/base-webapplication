@@ -21,18 +21,18 @@ DEV_KEY="$(fernet D)"; DEV_KEY2="$(fernet E)"
 # mkproject <dir> : a project tree built from the kit's REAL files, with FAKE secrets (CRLF .env, like one edited on Windows)
 mkproject() {
     local P="$1"; rm -rf "$P"; mkdir -p "$P/docker/certs" "$P/docker/secrets" "$P/backend" "$P/frontend-src/dist" "$P/tools" "$P/backups"
-    for f in docker-compose.yml docker-compose.debug.yml nginx.conf nginx-akhq-claims-auth.sh generate_certs.sh bootstrap-secrets.sh \
+    for f in docker-compose.yml docker-compose.debug.yml nginx.conf generate_certs.sh bootstrap-secrets.sh \
              secretsctl.sh resourcectl.sh rotate-db-password.sh .env.example resources.conf; do cp -p "$KIT/docker/$f" "$P/docker/$f"; done
-    cp -a "$KIT/docker/akhq" "$KIT/docker/monitoring" "$KIT/docker/backup" "$KIT/docker/replica" "$P/docker/"
+    cp -a "$KIT/docker/monitoring" "$KIT/docker/backup" "$KIT/docker/replica" "$P/docker/"
     cp -a "$KIT/backend/schema.sql" "$P/backend/"; cp -a "$KIT/backend/scripts" "$P/backend/"
-    for d in hubd respd dockerhealth; do [ -d "$KIT/tools/$d" ] && mkdir -p "$P/tools/$d" && cp "$KIT/tools/$d/Dockerfile" "$P/tools/$d/" 2>/dev/null || true; done
-    mkdir -p "$P/docs/en" "$P/docs/fa"   # stand-ins for the six guide PDFs (the real ones are megabytes)
-    for n in 1_Installation 2_User_Manual 3_Developer 4_Security 5_Backup 6_Complete; do echo '%PDF-1.4 stand-in' > "$P/docs/en/${n}_EN.pdf"; echo '%PDF-1.4 stand-in' > "$P/docs/fa/${n}_FA.pdf"; done
+    for d in dockerhealth; do [ -d "$KIT/tools/$d" ] && mkdir -p "$P/tools/$d" && cp "$KIT/tools/$d/Dockerfile" "$P/tools/$d/" 2>/dev/null || true; done
+    mkdir -p "$P/docs/en"   # stand-ins for the six guide PDFs (the real ones are megabytes)
+    for n in 1_Installation 2_User_Manual 3_Developer 4_Security 5_Backup 6_Complete; do echo '%PDF-1.4 stand-in' > "$P/docs/en/${n}_EN.pdf"; done
     echo 'source' > "$P/docs/en/1_Installation_EN.docx"
     cp -p "$KIT"/{export-for-offline.sh,import-on-offline.sh,manage.sh,preflight-check.sh} "$P/"
     echo '<html>dist</html>' > "$P/frontend-src/dist/index.html"
-    printf 'ENCRYPTION_KEY=%s\r\nPOSTGRES_PASSWORD=DEVPGSECRET\r\nREDIS_PASSWORD=DEVREDISSECRET\r\nAKHQ_CLAIMS_TOKEN=DEVAKHQSECRET123456\r\nGRAFANA_ADMIN_PASSWORD=DEVGRAFANASECRET\r\nHUBD_TOKEN=DEVHUBDSECRET\r\nREDIS_MAXMEMORY=1gb\r\n' "$DEV_KEY" > "$P/docker/.env"
+    printf 'ENCRYPTION_KEY=%s\r\nPOSTGRES_PASSWORD=DEVPGSECRET\r\nREDIS_PASSWORD=DEVREDISSECRET\r\nGRAFANA_ADMIN_PASSWORD=DEVGRAFANASECRET\r\nREDIS_MAXMEMORY=1gb\r\n' "$DEV_KEY" > "$P/docker/.env"
     printf '%s\r' "$DEV_KEY" > "$P/docker/secrets/encryption_key"
-    printf '\xEF\xBB\xBF# Database\r\nDATABASE_URL=postgresql+asyncpg://postgres:DEVPGSECRET@postgres/app_db\r\nENCRYPTION_KEY=%s\r\nJWT_SECRET=DEVJWTSECRET\r\nORACLE_INSTANT_CLIENT_DIR=/opt/oracle/instantclient\r\nREFDATA_SYNC_INTERVAL_SECONDS=300\r\n' "$DEV_KEY" > "$P/backend/.env"
+    printf '\xEF\xBB\xBF# Database\r\nDATABASE_URL=postgresql+asyncpg://postgres:DEVPGSECRET@postgres/app_db\r\nENCRYPTION_KEY=%s\r\nJWT_SECRET=DEVJWTSECRET\r\nWS_BATCH_WINDOW_MS=15\r\n' "$DEV_KEY" > "$P/backend/.env"
     echo DEVCERT > "$P/docker/certs/server.crt"; echo DEVKEYPEM-PRIVATE > "$P/docker/certs/server.key"
 }

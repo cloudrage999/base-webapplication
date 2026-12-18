@@ -8,7 +8,7 @@ set -uo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
 P="$T/proj"; mkproject "$P"; S="$T/srv"
-PEEK='DEVPGSECRET|DEVREDISSECRET|DEVAKHQSECRET|DEVGRAFANASECRET|DEVHUBDSECRET'
+PEEK='DEVPGSECRET|DEVREDISSECRET|DEVGRAFANASECRET'
 exportv() { local v="$1"; shift; ( cd "$P" && SKIP_FRONTEND_BUILD=1 ./export-for-offline.sh --version "$v" "$@" ) > "$T/ex_$v.txt" 2>&1 || { cat "$T/ex_$v.txt"; return 1; }; }
 unb() { rm -rf "$T/b_$1"; mkdir -p "$T/b_$1"; tar xzf "$P/offline-bundle_$1.tar.gz" -C "$T/b_$1"; echo "$T/b_$1/offline-bundle_$1"; }
 # imp <version> [importer args...] : unpack that bundle and run its importer; output in $T/o.txt, status in $rc
@@ -33,18 +33,18 @@ ok "exit 0" "[ $rc = 0 ]"
 [ "$rc" = 0 ] || sed 's/^/      | /' "$T/o.txt" | tail -n 25
 E="$S/docker/.env"
 ok "docker/.env created on the server, mode 600, no CR" "[ -f $E ] && [ \"\$(stat -c %a $E)\" = 600 ] && ! grep -q \$'\\r' $E"
-ok "every secret generated: postgres/redis 64 hex, encryption key 44, tokens" "grep -qE '^POSTGRES_PASSWORD=[0-9a-f]{64}\$' $E && grep -qE '^REDIS_PASSWORD=[0-9a-f]{64}\$' $E && grep -qE '^ENCRYPTION_KEY=[A-Za-z0-9_-]{43}=\$' $E && grep -qE '^AKHQ_CLAIMS_TOKEN=[0-9a-f]{64}\$' $E && grep -qE '^HUBD_TOKEN=[0-9a-f]{64}\$' $E && grep -qE '^GRAFANA_ADMIN_PASSWORD=.{24}\$' $E"
+ok "every secret generated: postgres/redis 64 hex, encryption key 44, grafana 24" "grep -qE '^POSTGRES_PASSWORD=[0-9a-f]{64}\$' $E && grep -qE '^REDIS_PASSWORD=[0-9a-f]{64}\$' $E && grep -qE '^ENCRYPTION_KEY=[A-Za-z0-9_-]{43}=\$' $E && grep -qE '^GRAFANA_ADMIN_PASSWORD=.{24}\$' $E"
 ok "none of the dev machine's secrets reached the server" "! grep -rIlE '$PEEK|DEVJWTSECRET|DEVKEYPEM' $S >/dev/null 2>&1 && ! grep -q '$DEV_KEY' $E"
-ok "docker/secrets rendered: dir 700, 7 files, in sync with .env" "[ \"\$(stat -c %a $S/docker/secrets)\" = 700 ] && [ \$(ls $S/docker/secrets | wc -l) = 7 ] && [ \"\$(cat $S/docker/secrets/postgres_password)\" = \"\$(grep ^POSTGRES_PASSWORD= $E | cut -d= -f2-)\" ] && [ \"\$(cat $S/docker/secrets/encryption_key)\" = \"\$(grep ^ENCRYPTION_KEY= $E | cut -d= -f2-)\" ]"
+ok "docker/secrets rendered: dir 700, 5 files, in sync with .env" "[ \"\$(stat -c %a $S/docker/secrets)\" = 700 ] && [ \$(ls $S/docker/secrets | wc -l) = 5 ] && [ \"\$(cat $S/docker/secrets/postgres_password)\" = \"\$(grep ^POSTGRES_PASSWORD= $E | cut -d= -f2-)\" ] && [ \"\$(cat $S/docker/secrets/encryption_key)\" = \"\$(grep ^ENCRYPTION_KEY= $E | cut -d= -f2-)\" ]"
 ok "TLS certificate generated for the --host address (+ localhost), key 600 (root install)" "[ -f $S/docker/certs/server.crt ] && [ -f $S/docker/certs/ca.crt ] && openssl x509 -in $S/docker/certs/server.crt -noout -text | grep -q 'IP Address:10.1.2.3' && [ \"\$(stat -c %a $S/docker/certs/server.key)\" = 600 ] && [ \"\$(stat -c %a $S/docker/certs/server.crt)\" = 644 ]"
 ok "backend/.env created (not shipped), mode 600" "[ -f $S/backend/.env ] && [ \"\$(stat -c %a $S/backend/.env)\" = 600 ] && ! grep -qE '^(ENCRYPTION_KEY|JWT_SECRET|DATABASE_URL)=' $S/backend/.env"
 ok "resource sizing for THIS host written (managed block), resources.conf installed from defaults" "grep -q '^# BEGIN resourcectl' $E && grep -q '^BACKEND_MEM=' $E && [ -f $S/docker/resources.conf ]"
 ok "dev .env's 1gb Redis sizing did not travel (server has its own)" "! grep -q '^REDIS_MAXMEMORY=1gb' $E"
-ok "claims-auth script, monitoring configs, docs and manage.sh laid down" "[ -x $S/docker/nginx-akhq-claims-auth.sh ] && [ -f $S/docker/monitoring/prometheus/alerts.yml ] && [ -x $S/manage.sh ] && { [ ! -f $KIT/SERVER-SETUP.md ] || [ -f $S/docs/SERVER-SETUP.md ]; }"
+ok "monitoring configs, docs and manage.sh laid down, no AKHQ leftovers" "[ ! -e $S/docker/nginx-akhq-claims-auth.sh ] && [ -f $S/docker/monitoring/prometheus/alerts.yml ] && [ -x $S/manage.sh ] && { [ ! -f $KIT/SERVER-SETUP.md ] || [ -f $S/docs/SERVER-SETUP.md ]; }"
 ok "backups/ traversable by the backup container, auto/ handed to uid 10001 via the backup image" "[ \"\$(stat -c %a $S/backups)\" = 711 ] && [ -d $S/backups/auto ] && grep -q 'run --rm --network none --user 0:0 .*appbase-backup:v1.*10001:10001 /backups/auto' $FAKE_STATE.log"
 ok "APP_VERSION=v1 in .env, .deployed-version, history.log" "grep -q '^APP_VERSION=v1\$' $E && [ \"\$(cat $S/.deployed-version)\" = v1 ] && grep -q '|v1|fresh|' $S/releases/history.log"
 ok "no backup on a fresh install; migration ran BEFORE the services were switched" "! grep -q pg_dump $FAKE_STATE.log && [ \"\$(lineno ' run --rm --no-deps')\" -lt \"\$(lineno 'remove-orphans')\" ]"
-ok "all 5 application images + third-party started from the real compose file" "python3 -I -c \"import json;c=json.load(open('$FAKE_STATE'))['containers'];t={v['image_tag'] for v in c.values()};import sys;sys.exit(0 if {'appbase-backend:v1','appbase-hubd:v1','appbase-respd:v1','appbase-backup:v1','appbase-dockerhealth:v1'} <= t and len(c)>=19 else 1)\""
+ok "all 3 application images + third-party started from the real compose file" "python3 -I -c \"import json;c=json.load(open('$FAKE_STATE'))['containers'];t={v['image_tag'] for v in c.values()};import sys;sys.exit(0 if {'appbase-backend:v1','appbase-backup:v1','appbase-dockerhealth:v1'} <= t and len(c)>=17 else 1)\""
 ok "no admin existed + no terminal -> nothing created, no default password anywhere, operator told to run manage.sh reset-admin" "! grep -q reset_admin_password.py $FAKE_STATE.log && ! grep -q 'admin123' $T/o.txt && grep -q 'manage.sh reset-admin' $T/o.txt"
 ok "tells the operator to back up the secrets" "grep -q 'secretsctl.sh backup' $T/o.txt"
 ok "import log written" "grep -q 'import of v1' $S/releases/import.log"
@@ -54,7 +54,6 @@ echo 'REDIS_MAXMEMORY=2gb' >> "$E"; echo '# server customisation' >> "$E"
 echo SERVERCERT > "$S/docker/certs/server.crt"; echo 'FOO=SERVER' > "$S/backend/.env"
 ENC_BEFORE="$(grep ^ENCRYPTION_KEY= $E)"; PG_BEFORE="$(grep ^POSTGRES_PASSWORD= $E)"
 echo '# v2 change' >> "$P/docker/nginx.conf"; echo '# v2 change' >> "$P/docker/monitoring/prometheus/prometheus.yml"
-echo '# v2 change' >> "$P/docker/nginx-akhq-claims-auth.sh"
 exportv v2 || exit 1
 NGINX_CREATED_BEFORE=$(grep -c 'container nginx created' "$FAKE_STATE.log")
 imp v2 --yes
@@ -68,8 +67,8 @@ ok "state archive (.env, certs) taken with the backup" "tar tzf \$(ls $S/backups
 ok "migration used the NEW image" "grep ' run --rm --no-deps' $FAKE_STATE.log | tail -1 | grep -q 'APP_VERSION=v2'"
 ok "nginx recreated (nginx.conf AND claims-auth script changed), prometheus recreated (prometheus.yml changed)" "[ \$(grep -c 'container nginx created' $FAKE_STATE.log) -gt $NGINX_CREATED_BEFORE ] && [ \$(grep -c 'container prometheus created' $FAKE_STATE.log) = 2 ]"
 ok "grafana, postgres, redis NOT recreated (nothing they use changed)" "[ \$(grep -c 'container grafana created' $FAKE_STATE.log) = 1 ] && [ \$(grep -c 'container postgres created' $FAKE_STATE.log) = 1 ] && [ \$(grep -c 'container redis created' $FAKE_STATE.log) = 1 ]"
-ok "previous release files saved for rollback, including claims-auth script and compose" "[ -f $S/releases/v1/files/docker/docker-compose.yml ] && [ -f $S/releases/v1/files/docker/nginx-akhq-claims-auth.sh ] && ! grep -q 'v2 change' $S/releases/v1/files/docker/nginx.conf"
-ok "v1 application images still present (rollback target)" "fake_images | tr ' ' '\\n' | grep -qx 'appbase-respd:v1' && fake_images | tr ' ' '\\n' | grep -qx 'appbase-backend:v1'"
+ok "previous release files saved for rollback, including compose and monitoring configs" "[ -f $S/releases/v1/files/docker/docker-compose.yml ] && [ -f $S/releases/v1/files/docker/monitoring/prometheus/prometheus.yml ] && ! grep -q 'v2 change' $S/releases/v1/files/docker/nginx.conf"
+ok "v1 application images still present (rollback target)" "fake_images | tr ' ' '\\n' | grep -qx 'appbase-backup:v1' && fake_images | tr ' ' '\\n' | grep -qx 'appbase-backend:v1'"
 ok "no second question about the admin (one exists)" "! grep -q 'admin123' $T/o.txt"
 
 echo "== C. a --with-state bundle on an EXISTING server must not overwrite its files"
@@ -104,7 +103,7 @@ echo "== F. manage.sh"
 ok "down -v is refused and nothing is brought down" "! $S/manage.sh down -v >/dev/null 2>&1 && ! grep -q 'compose down' $FAKE_STATE.log"
 ok "rollback to a version whose images were never imported is refused" "! $S/manage.sh rollback nosuchversion >/dev/null 2>&1"
 $S/manage.sh prune --keep 0 --quiet >/dev/null 2>&1
-ok "prune keeps live (v2b) and previous (v4 after the rollback), for EVERY application image, and removes the rest" "i=\$(fake_images | tr ' ' '\\n'); echo \"\$i\" | grep -qx appbase-hubd:v2b && echo \"\$i\" | grep -qx appbase-respd:v4 && ! echo \"\$i\" | grep -qx appbase-hubd:v1 && ! echo \"\$i\" | grep -qx appbase-backend:v3 && echo \"\$i\" | grep -qx postgres:15-alpine"
+ok "prune keeps live (v2b) and previous (v4 after the rollback), for EVERY application image, and removes the rest" "i=\$(fake_images | tr ' ' '\\n'); echo \"\$i\" | grep -qx appbase-backup:v2b && echo \"\$i\" | grep -qx appbase-dockerhealth:v4 && ! echo \"\$i\" | grep -qx appbase-backup:v1 && ! echo \"\$i\" | grep -qx appbase-backend:v3 && echo \"\$i\" | grep -qx postgres:15-alpine"
 
 echo "== G. SEEDED fresh install (--with-data bundle): the data's key travels, the passwords do not"
 new_state "$T/sG.json"; devpg_running
@@ -173,30 +172,22 @@ new_state "$T/sI5.json"
 imp r2 --dir "$T/srvM" --seed --yes
 ok "--seed with a bundle that has no seed/ is refused" "[ $rc != 0 ] && grep -q 'no seed/' $T/o.txt"
 
-echo "== J. hubd opt-in, compose profile, preflight installed, Redpanda core guard"
-B="$(unb r1)"; ( cd "$B" && ./import-on-offline.sh --dir "$T/srvJ" --yes --skip-preflight --enable-hubd ) > "$T/o.txt" 2>&1; rc=$?
-[ $rc = 0 ] || tail -8 "$T/o.txt"; ok "fresh install with --enable-hubd exits 0" "[ $rc = 0 ]"
-ok "HUBD_URL written to docker/.env" "grep -qx 'HUBD_URL=http://hubd:9300' $T/srvJ/docker/.env"
+echo "== J. preflight installed, resource plan for this stack"
+B="$(unb r1)"; ( cd "$B" && ./import-on-offline.sh --dir "$T/srvJ" --yes --skip-preflight ) > "$T/o.txt" 2>&1; rc=$?
+[ $rc = 0 ] || tail -8 "$T/o.txt"; ok "fresh install exits 0" "[ $rc = 0 ]"
 ok "preflight-check.sh installed next to manage.sh" "[ -x $T/srvJ/preflight-check.sh ]"
-sed -i '/^HUBD_URL=/d' "$T/srvJ/docker/.env"
-B="$(unb r1)"; ( cd "$B" && ./import-on-offline.sh --dir "$T/srvJ" --yes --skip-preflight ) > "$T/o.txt" 2>&1
-ok "without the flag HUBD_URL stays empty (hubd is the default) and the importer says how to turn it off" "! grep -q '^HUBD_URL=http' $T/srvJ/docker/.env && grep -q 'HUBD_URL=off' $T/o.txt"
-( cd "$T/srvJ/docker" && printf 'REDPANDA_SMP=3\n' >> .env )
-python3 -I - "$FAKE_STATE" <<'PY'
-import json, sys
-p = sys.argv[1]; S = json.load(open(p)); S["volumes"].append("appbase_redpanda-data"); json.dump(S, open(p, "w"))
-PY
-( cd "$T/srvJ/docker" && HOST_CPUS=2 NO_RECREATE=1 ./resourcectl.sh plan ) > "$T/o.txt" 2>&1
-ok "resourcectl keeps REDPANDA_SMP when Redpanda data exists (cannot shrink)" "grep -qx 'REDPANDA_SMP=3' $T/o.txt && grep -q 'keeping REDPANDA_SMP=3' $T/o.txt"
+ok "the importer no longer talks about hubd / Redpanda" "! grep -qiE 'hubd|redpanda|kafka' $T/o.txt"
+( cd "$T/srvJ/docker" && HOST_RAM_MB=16384 HOST_CPUS=8 NO_RECREATE=1 ./resourcectl.sh plan ) > "$T/o.txt" 2>&1
+ok "resourcectl sizes the backends, Postgres, Redis and the desktop gateway, nothing of the old stack" "grep -q '^BACKEND_MEM=' $T/o.txt && grep -q '^GUACD_MEM=' $T/o.txt && grep -q '^POSTGRES_MEM=' $T/o.txt && ! grep -qE 'REDPANDA|AKHQ|RESPD|MMTP' $T/o.txt"
 
-echo "== K. one-shot containers (spool-init) end 'exited'; exit 0 is success, non-zero is a failure"
+echo "== K. one-shot containers (guacd-init) end 'exited'; exit 0 is success, non-zero is a failure"
 new_state "$T/sK2.json"
 B="$(unb r1)"; ( cd "$B" && MS_HEALTH_TIMEOUT=6 ./import-on-offline.sh --dir "$T/srvK2" --yes --skip-preflight ) > "$T/o.txt" 2>&1; rc=$?
 [ $rc = 0 ] || tail -8 "$T/o.txt"
-ok "an exited one-shot job with exit code 0 does not fail the install" "[ $rc = 0 ] && ! grep -q 'spool-init(exited' $T/o.txt"
+ok "an exited one-shot job with exit code 0 does not fail the install" "[ $rc = 0 ] && ! grep -q 'guacd-init(exited' $T/o.txt"
 new_state "$T/sK3.json"
 B="$(unb r1)"; ( cd "$B" && FAKE_ONESHOT_EXIT=1 MS_HEALTH_TIMEOUT=4 ./import-on-offline.sh --dir "$T/srvK3" --yes --skip-preflight ) > "$T/o.txt" 2>&1; rc=$?
-ok "a one-shot job that exited NON-zero still fails the install" "[ $rc != 0 ] && grep -q 'spool-init(exited-failed)' $T/o.txt"
+ok "a one-shot job that exited NON-zero still fails the install" "[ $rc != 0 ] && grep -q 'guacd-init(exited-failed)' $T/o.txt"
 
 echo "== L. update when backups/ belongs to another uid (chmod not permitted) must not abort"
 mkdir -p "$T/shimc"; printf '#!/bin/sh\nfor a in "$@"; do case "$a" in */backups|*/backups/auto) echo "chmod: changing permissions of $a: Operation not permitted" >&2; exit 1;; esac; done\nexec /bin/chmod "$@"\n' > "$T/shimc/chmod"; chmod +x "$T/shimc/chmod"

@@ -118,7 +118,7 @@ one() {  # one <tag>
     # The backup passphrase itself is NEVER inside (it is the key to this archive: keep it somewhere else).
     if [ -d "$CFG" ]; then
         c="$dir/config-$ts.tgz"; stage="$(mktemp -d)"
-        ( cd "$CFG" && for x in secrets certs nginx.conf resources.conf monitoring akhq backup ca; do [ -e "$x" ] && cp -a "$x" "$stage/" 2>/dev/null; done
+        ( cd "$CFG" && for x in secrets certs nginx.conf resources.conf monitoring backup ca; do [ -e "$x" ] && cp -a "$x" "$stage/" 2>/dev/null; done
           [ -f .env ] && grep -v '^BACKUP_PASSPHRASE=' .env > "$stage/env" 2>/dev/null; true )
         rm -f "$stage/secrets/backup_passphrase" "$stage/secrets/backup_passphrase.tmp"
         if tar -C "$stage" -czf "$c.part" . 2>/dev/null && tar -tzf "$c.part" >/dev/null 2>&1; then

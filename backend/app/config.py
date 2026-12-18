@@ -12,7 +12,7 @@ load_dotenv()
 # anything once it's there). JWT_SECRET stays here too since it protects
 # the encryption key's own access path in spirit (kept simple, one class).
 #
-# REDIS_URL and KAFKA_BOOTSTRAP_SERVERS used to live here as well, but they
+# REDIS_URL used to live here as well, but it
 # don't need to -- by the time anything asks for them, Postgres is already
 # reachable. They are now resolved at runtime via app_config.get_config(),
 # which checks the database first (editable from Configuration tab ->
@@ -32,18 +32,6 @@ def read_secret(name: str, default: str = "") -> str:
         except OSError as e:
             raise RuntimeError(f"{name}_FILE={path} is unreadable: {e}") from e
     return os.getenv(name, default)
-
-
-def kafka_api_version() -> tuple:
-    """Kafka protocol level kafka-python assumes (skips the ApiVersions probe). It MUST NOT exceed what the
-    broker speaks: Redpanda v22.3 serves Metadata up to v7, while kafka-python >= 2.1 sends Metadata v8 when told
-    "2.8" -> the broker drops every connection ("Unsupported version 8 for metadata API").
-    2.1.0 = Metadata v7, Produce v7, Fetch v10: all inside Redpanda 22.3. Override with KAFKA_API_VERSION."""
-    raw = os.getenv("KAFKA_API_VERSION", "2.1.0")
-    try:
-        return tuple(int(x) for x in raw.split("."))
-    except ValueError:
-        return (2, 1, 0)
 
 
 def inject_password(url: str, password: str) -> str:
@@ -84,9 +72,6 @@ class Settings:
     # Kept only so old .env files that still define it keep loading. Safe to delete.
     JWT_SECRET: str = read_secret("JWT_SECRET")
 
-    # Fallback only -- see app_config.get_config("KAFKA_BOOTSTRAP_SERVERS")
-    KAFKA_BOOTSTRAP_SERVERS: str = os.getenv("KAFKA_BOOTSTRAP_SERVERS", "redpanda:29092")
-
     # Environment
     ENVIRONMENT: str = os.getenv("ENVIRONMENT", "development")
     
@@ -114,11 +99,11 @@ class Settings:
         self.fernet = Fernet(self.ENCRYPTION_KEY.encode())
     
     def encrypt_password(self, password: str) -> str:
-        """Encrypt password for storage (hub credentials)"""
+        """Encrypt a password for storage (server credentials)"""
         return self.fernet.encrypt(password.encode()).decode()
     
     def decrypt_password(self, encrypted_password: str) -> str:
-        """Decrypt password for use (MMTP connection)"""
+        """Decrypt a stored password for use (server connections)"""
         return self.fernet.decrypt(encrypted_password.encode()).decode()
     
     @property

@@ -12,8 +12,8 @@ Resolution order for any given key:
 Deliberately NOT used for DATABASE_URL or ENCRYPTION_KEY -- those are true
 bootstrap secrets the app needs before it can reach this table at all, so
 they stay in config.py / the environment. Everything else (Redis URL,
-Kafka bootstrap servers, captcha keys, rate-limit tuning, market-view poll
-interval, etc.) belongs here.
+captcha keys, two-step sign-in policy, backups, storage quotas, etc.)
+belongs here.
 
 A small in-process cache (DEFAULT_CACHE_TTL) avoids a Postgres round trip
 on every request for config that changes rarely and is read constantly.

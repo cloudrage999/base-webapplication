@@ -3,8 +3,8 @@ Load-aware, health-aware placement of users onto backend processes ("slots").
 
 WHY (2026-10 architecture review)
 ---------------------------------
-Each user's MMTP hub sockets live inside ONE backend process, so every request of
-that user must reach that same process. nginx used to pick it with
+Each user's live state (WebSocket, remote sessions) lives inside ONE backend process,
+so every request of that user must reach that same process. nginx used to pick it with
 `hash $user consistent`, which is blind to load: with 4 heavy users on 4 backends
 there is only a 4!/4^4 = 9.4% chance they land on 4 different processes; the rest
 of the time two of them share one event loop while another core idles.

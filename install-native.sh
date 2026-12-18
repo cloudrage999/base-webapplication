@@ -1,19 +1,18 @@
 #!/usr/bin/env bash
 # install-native.sh -- run as root on the OFFLINE Ubuntu server, from the extracted appbase-native_* folder. No Docker, no internet.
-# Installs PostgreSQL, Redis, nginx (from the bundled local apt repo), a Python venv (bundled wheels), the Go daemons and systemd units.
+# Installs PostgreSQL, Redis, nginx (from the bundled local apt repo), a Python venv (bundled wheels) and systemd units.
 #
 #   sudo ./install-native.sh --host 10.1.2.3            first install, or an UPDATE of an existing install (data and secrets are kept)
 #   options: --dir /opt/appbase     where the application lives (default)
 #            --host IP|NAME           address people use in the browser: goes into the TLS certificate (repeat for several)
 #            --backends N             backend processes (default 1; each is one slot, 8001..800N)
-#            --hubd                   let the Go daemon own the hub sockets (HUBD_URL); default = in-process here (the Docker install uses hubd by default)
 #            --redis-maxmemory 2gb    (default 1gb)
 #            --force                  continue on a different Ubuntu release than the bundle was built for
 #            --dry-run                print what would happen, change nothing
 # After it: https://<host>/ ; logs: journalctl -u 'appbase-*' ; control: systemctl status appbase.target
 set -Eeuo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-DIR=/opt/appbase; HOSTS=(); NB=1; HUBD=0; RMEM=1gb; FORCE=0; DRY=0
+DIR=/opt/appbase; HOSTS=(); NB=1; RMEM=1gb; FORCE=0; DRY=0
 die()  { echo "!! $*" >&2; exit 1; }
 say()  { printf '\n==> %s\n' "$*"; }
 note() { printf '    %s\n' "$*"; }
@@ -23,7 +22,6 @@ while [ $# -gt 0 ]; do
         --dir) DIR="${2:?}"; shift ;;
         --host) HOSTS+=("${2:?}"); shift ;;
         --backends) NB="${2:?}"; shift ;;
-        --hubd) HUBD=1 ;;
         --redis-maxmemory) RMEM="${2:?}"; shift ;;
         --force) FORCE=1 ;;
         --dry-run) DRY=1 ;;
@@ -59,8 +57,9 @@ else echo "    [dry-run] apt-get install $(tr '\n' ' ' < "$HERE/PACKAGES")"; fi
 say "System user and folders"
 id appbase >/dev/null 2>&1 || run useradd --system --home "$DIR" --shell /usr/sbin/nologin appbase
 SEC=/etc/appbase/secrets; run install -d -m 0750 -o root -g appbase /etc/appbase "$SEC" /etc/appbase/certs
-run install -d -m 0755 -o root -g root "$DIR" "$DIR/bin"
+run install -d -m 0755 -o root -g root "$DIR"
 run install -d -m 0750 -o appbase -g appbase "$DIR/data"
+run install -d -m 0750 -o appbase -g appbase "$DIR/data/recordings" "$DIR/data/recordings/terminal"   # remote session recordings
 
 say "Application files and Python environment"
 if [ "$DRY" = 0 ]; then
@@ -74,8 +73,7 @@ if [ "$DRY" = 0 ]; then
     [ "$WANT" = "$HAVE" ] || die "the bundle's wheels are for Python $WANT but this server's python3 is $HAVE. Rebuild: ./export-native.sh --ubuntu ${VERSION_ID:-<release>}"
     "$DIR/venv/bin/pip" install -q --no-index --find-links "$HERE/wheels" -r "$HERE/conf/pins.txt"
     "$DIR/venv/bin/pip" check >/dev/null || die "python dependencies are inconsistent (pip check)"
-    for b in respd hubd; do [ -f "$HERE/bin/$b" ] && install -m 0755 "$HERE/bin/$b" "$DIR/bin/$b"; done
-    note "python $HAVE, $(ls "$HERE/wheels"/*.whl | wc -l) wheels installed; binaries: $(ls "$DIR/bin" | tr '\n' ' ')"
+    note "python $HAVE, $(ls "$HERE/wheels"/*.whl | wc -l) wheels installed"
 fi
 
 say "Secrets (existing ones are never overwritten)"
@@ -87,8 +85,8 @@ mk() { # mk NAME GENERATOR...
 }
 hex()    { openssl rand -hex 32; }
 fernet() { openssl rand -base64 32 | tr '+/' '-_'; }
-mk postgres_password hex; mk redis_password hex; mk encryption_key fernet; mk akhq_claims_token hex; mk hubd_token hex
-[ "$DRY" = 1 ] || note "BACK UP $SEC/encryption_key: losing it makes stored hub/DB credentials unreadable"
+mk postgres_password hex; mk redis_password hex; mk encryption_key fernet
+[ "$DRY" = 1 ] || note "BACK UP $SEC/encryption_key: losing it makes the stored server credentials unreadable"
 
 say "PostgreSQL"
 if [ "$DRY" = 0 ]; then
@@ -129,23 +127,14 @@ POSTGRES_PASSWORD_FILE=$SEC/postgres_password
 REDIS_URL=redis://127.0.0.1:6379/0
 REDIS_PASSWORD_FILE=$SEC/redis_password
 ENCRYPTION_KEY_FILE=$SEC/encryption_key
-AKHQ_CLAIMS_TOKEN_FILE=$SEC/akhq_claims_token
-HUBD_TOKEN_FILE=$SEC/hubd_token
-KAFKA_BOOTSTRAP_SERVERS=127.0.0.1:29092
-KAFKA_ARCHIVER_PROCESS=0
 REQUIRE_SECRETS=1
 ENVIRONMENT=production
 PYTHONDONTWRITEBYTECODE=1
-MMTP_RESPONSE_CONCURRENCY=150
 WS_BATCH_WINDOW_MS=15
-ORACLE_POOL_MAX_WORKERS=40
-CPU_POOL_WORKERS=1
 DB_POOL_SIZE=5
 DB_MAX_OVERFLOW=5
-RESPD_ADDR=127.0.0.1:7070
-HUBD_URL=$([ "$HUBD" = 1 ] && echo http://127.0.0.1:9300)
-RESPD_MIN_BATCH=16
 PLACEMENT_SLOTS=$BACKENDS
+REMOTE_RECORDINGS=$DIR/data/recordings
 ENV
 chmod 0640 "$ENVF"; chown root:appbase "$ENVF"
 fi
@@ -160,8 +149,8 @@ if [ "$DRY" = 0 ]; then
 cat > /etc/systemd/system/appbase-backend@.service <<UNIT
 [Unit]
 Description=App Base backend slot %i
-After=network.target postgresql.service redis-server.service appbase-respd.service
-Wants=postgresql.service redis-server.service appbase-respd.service
+After=network.target postgresql.service redis-server.service
+Wants=postgresql.service redis-server.service
 PartOf=appbase.target
 [Service]
 User=appbase
@@ -177,42 +166,6 @@ LimitNOFILE=65536
 NoNewPrivileges=true
 ProtectSystem=strict
 ProtectHome=true
-PrivateTmp=true
-[Install]
-WantedBy=appbase.target
-UNIT
-cat > /etc/systemd/system/appbase-respd.service <<UNIT
-[Unit]
-Description=App Base respd (response applier)
-After=redis-server.service
-Wants=redis-server.service
-PartOf=appbase.target
-[Service]
-User=appbase
-Environment=REDIS_ADDR=127.0.0.1:6379 REDIS_PASSWORD_FILE=$SEC/redis_password RESPD_LISTEN=127.0.0.1:7070 GOMAXPROCS=2
-ExecStart=$DIR/bin/respd
-Restart=always
-RestartSec=2
-NoNewPrivileges=true
-ProtectSystem=strict
-PrivateTmp=true
-[Install]
-WantedBy=appbase.target
-UNIT
-cat > /etc/systemd/system/appbase-hubd.service <<UNIT
-[Unit]
-Description=App Base hubd (MMTP hub sockets)
-After=appbase-respd.service
-Wants=appbase-respd.service
-PartOf=appbase.target
-[Service]
-User=appbase
-Environment=HUBD_LISTEN=127.0.0.1:9300 HUBD_TOKEN_FILE=$SEC/hubd_token HUBD_RING=200000 GOMAXPROCS=2 RESPD_ADDR=127.0.0.1:7070
-ExecStart=$DIR/bin/hubd
-Restart=always
-RestartSec=2
-NoNewPrivileges=true
-ProtectSystem=strict
 PrivateTmp=true
 [Install]
 WantedBy=appbase.target
@@ -241,7 +194,7 @@ if [ "$DRY" = 0 ]; then
 import re, sys
 s = open(sys.argv[1]).read(); nb = int(sys.argv[2])
 s = re.sub(r"backend_(\d):8000", lambda m: "127.0.0.1:800%d" % min(int(m.group(1)), nb), s)
-s = s.replace("http://akhq:8080", "http://127.0.0.1:8080").replace("http://10.250.78.3:3000", "http://127.0.0.1:3000")
+s = s.replace("http://10.250.78.3:3000", "http://127.0.0.1:3000")
 s = s.replace("/etc/nginx/certs/", "/etc/appbase/certs/")
 print(s)
 PY
@@ -257,9 +210,7 @@ fi
 say "Starting"
 if [ "$DRY" = 0 ]; then
     for i in $(seq 1 "$NB"); do systemctl enable "appbase-backend@$i" >/dev/null 2>&1; done
-    systemctl enable appbase-respd appbase.target >/dev/null 2>&1
-    [ "$HUBD" = 1 ] && systemctl enable appbase-hubd >/dev/null 2>&1 || { systemctl disable --now appbase-hubd >/dev/null 2>&1 || true; }
-    systemctl restart appbase-respd; [ "$HUBD" = 1 ] && systemctl restart appbase-hubd
+    systemctl enable appbase.target >/dev/null 2>&1
     for i in $(seq 1 "$NB"); do systemctl restart "appbase-backend@$i"; done
     systemctl enable nginx >/dev/null 2>&1; systemctl restart nginx
     ok=0; for t in $(seq 1 60); do curl -fsS http://127.0.0.1:8001/health >/dev/null 2>&1 && { ok=1; break; }; sleep 1; done
@@ -269,4 +220,5 @@ fi
 say "Done. Open https://${HOSTS[0]}/   (kept for rollback: $DIR/app.old)"
 echo "    logs:    journalctl -u 'appbase-*' -f        status: systemctl status 'appbase-*' --no-pager"
 echo "    restart: systemctl restart appbase-backend@1 nginx"
-echo "    Redpanda/Kafka, Grafana and AKHQ are not part of the native kit: Kafka archiving is off (KAFKA_ARCHIVER_PROCESS=0)."
+echo "    Not part of the native kit: Grafana / Prometheus / Loki (the Monitoring tab shows the backend's own checks) and the"
+echo "    remote desktop gateway (guacd): terminals and files work, Windows / VNC desktops need the Docker install."

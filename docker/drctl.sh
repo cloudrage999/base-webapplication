@@ -302,7 +302,7 @@ recovery_target_time = '$target'"
     say "switching PostgreSQL to the new volume (previous: $oldvol)"
     echo "$oldvol" > "$DK/.pitr-previous-volume"
     # shellcheck disable=SC2046
-    dc stop $(dc config --services | grep -E '^backend|^backup$|^hubd|^respd' | tr '\n' ' ') >/dev/null 2>&1 || true
+    dc stop $(dc config --services | grep -E '^backend|^backup$' | tr '\n' ' ') >/dev/null 2>&1 || true
     dc stop postgres >/dev/null 2>&1 || true
     kv_set "$DK/.env" POSTGRES_VOLUME "$newvol"
     dc up -d --no-build --pull never postgres >/dev/null

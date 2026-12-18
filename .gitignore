@@ -3,7 +3,6 @@
 .env.*
 !.env.example
 docker/certs/
-docker/kafka.htpasswd
 *.key
 *.pem
 backups/
@@ -38,9 +37,6 @@ tree.txt
 *.rdb
 
 # compiled Go service binaries (the Docker images build them; never commit a host binary)
-tools/hubd/hubd
-tools/respd/respd
-tools/genworker/genworker
 tools/dockerhealth/dockerhealth
 tools/mockhub/mockhub
 tools/*/bin/

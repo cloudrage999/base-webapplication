@@ -17,7 +17,7 @@
 #   4  server state, created ONLY where missing: docker/.env (every password, token and the encryption key
 #      are generated here, on the server), docker/secrets/, backend/.env, the TLS certificate,
 #      the resource sizing for THIS machine (first install only)
-#   5  start the data layer (postgres, redis, redpanda); take a verified PRE-UPDATE BACKUP of the database
+#   5  start the data layer (postgres, redis); take a verified PRE-UPDATE BACKUP of the database
 #   6  --seed: load the database dump from the bundle (fresh installs only)
 #   7  apply pending database migrations with the NEW image (forward-only, transactional). A failure here
 #      stops the deploy; the running services are untouched
@@ -34,7 +34,7 @@
 #   <DIR>/docker/     compose + nginx.conf + monitoring/ + certs/ + secrets/ + .env      <- up/down here
 #   <DIR>/backend/    .env  schema.sql
 #   <DIR>/manage.sh   day-to-day operations (./manage.sh help)
-#   <DIR>/docs/       the guides as PDF (docs/en, docs/fa)
+#   <DIR>/docs/       the guides as PDF (docs/en)
 #   <DIR>/backups/    pre-update dumps (+ state archives); auto/ = the scheduled backups
 #   <DIR>/releases/   previous release files, history.log
 #
@@ -46,11 +46,9 @@
 #   --rotate-db-password   replace the legacy Postgres password 'trading123' without asking (restarts backends)
 #   --apply-resources      (re)compute CPU/RAM sizing for this host from docker/resources.conf (default: first install only)
 #   --no-backup            skip the pre-update dump (not recommended)
-#   --allow-image-change   accept changed postgres/redis/redpanda image tags
+#   --allow-image-change   accept changed postgres/redis image tags
 #   --skip-space-check     do not check free disk space
 #   --skip-preflight       do not run preflight-check.sh (OS / Docker / ports / disk / kernel settings) first
-#   --enable-hubd          write HUBD_URL=http://hubd:9300 in docker/.env (hubd, the Go daemon owning the MMTP sockets, is
-#                          ALREADY on by default with an empty HUBD_URL; HUBD_URL=off keeps the sockets in the backends)
 #   --keep-images N        application image versions to keep when pruning (default 3)
 #   --keep-backups N       pre-update backups to keep (default 10)
 
@@ -58,7 +56,7 @@ set -Eeuo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BUNDLE_DIR="$SELF_DIR"
-DIR_ARG=""; ASSUME_YES=0; DO_SEED=0; NO_BACKUP=0; ALLOW_IMG=0; ROTATE_DB=0; APPLY_RES=0; SKIP_SPACE=0; SKIP_PREFLIGHT=0; ENABLE_HUBD=0
+DIR_ARG=""; ASSUME_YES=0; DO_SEED=0; NO_BACKUP=0; ALLOW_IMG=0; ROTATE_DB=0; APPLY_RES=0; SKIP_SPACE=0; SKIP_PREFLIGHT=0
 TLS_HOST="${MS_HOST:-}"
 KEEP_IMAGES="${MS_KEEP_IMAGES:-3}"; KEEP_BACKUPS="${MS_KEEP_BACKUPS:-10}"
 HEALTH_TIMEOUT="${MS_HEALTH_TIMEOUT:-240}"
@@ -106,7 +104,6 @@ while [ $# -gt 0 ]; do
         --allow-image-change) ALLOW_IMG=1 ;;
         --skip-space-check) SKIP_SPACE=1 ;;
         --skip-preflight) SKIP_PREFLIGHT=1 ;;
-        --enable-hubd) ENABLE_HUBD=1 ;;
         --keep-images) KEEP_IMAGES="${2:?}"; shift ;;
         --keep-backups) KEEP_BACKUPS="${2:?}"; shift ;;
         -h|--help) usage ;;
@@ -263,7 +260,7 @@ note "all required images present"
 
 # Third-party image tags changing underneath existing data deserves a conscious yes.
 if [ "$MODE" = update ] && [ "$ALLOW_IMG" = 0 ]; then
-    for c in appbase-postgres appbase-redis redpanda; do
+    for c in appbase-postgres appbase-redis; do
         run_img="$(docker inspect --format '{{.Config.Image}}' "$c" 2>/dev/null || true)"; [ -z "$run_img" ] && continue
         repo="${run_img%:*}"; new_img="$(grep -E "^${repo//./\\.}:" "$BUNDLE_DIR/images.required" | head -n1 || true)"
         if [ -n "$new_img" ] && [ "$new_img" != "$run_img" ]; then
@@ -279,8 +276,7 @@ PHASE="stage"
 say "Laying down release files in $DEPLOY_DIR"
 mkdir -p "$DEPLOY_DIR"/{docker,backend,backups,releases,docs}
 svc_for() { case "$1" in
-    docker/nginx.conf|docker/nginx-akhq-claims-auth.sh) echo nginx ;;
-    docker/akhq/*) echo akhq ;;
+    docker/nginx.conf) echo nginx ;;
     docker/monitoring/prometheus/*) echo prometheus ;;
     docker/monitoring/grafana/*) echo grafana ;;
 esac; }
@@ -364,9 +360,10 @@ if [ ! -f "$DEPLOY_DIR/backend/.env" ]; then
     cat > "$DEPLOY_DIR/backend/.env" <<'EOF'
 # backend/.env -- optional, NON-SECRET tuning for the backend containers.
 # Passwords, the encryption key and tokens are NOT read from here: they come from docker/.env via Docker secrets.
-# Values that docker-compose.yml sets explicitly (DATABASE_URL, REDIS_URL, ENVIRONMENT, KAFKA_BOOTSTRAP_SERVERS,
-# MMTP_RESPONSE_CONCURRENCY, ...) win over this file. Examples (defaults shown, uncomment to change):
-#ORACLE_INSTANT_CLIENT_DIR=/opt/oracle/instantclient
+# Values that docker-compose.yml sets explicitly (DATABASE_URL, REDIS_URL, ENVIRONMENT, ...) win over this file.
+# Examples (defaults shown, uncomment to change):
+#WS_BATCH_WINDOW_MS=15
+#REMOTE_MAX_TERMINAL_RECORDING_MB=200
 EOF
 fi
 chmod 600 "$DEPLOY_DIR/backend/.env"
@@ -389,12 +386,6 @@ chmod 600 "$DK/.env"
 REL_PROFILES="$(kv_get "$BUNDLE_DIR/release.env" PROFILES)"
 if [ -n "$REL_PROFILES" ] && [ -z "$(kv_get "$DK/.env" COMPOSE_PROFILES)" ]; then
     kv_set "$DK/.env" COMPOSE_PROFILES "$REL_PROFILES"; note "enabled compose profile(s): $REL_PROFILES (their images are in this bundle)"
-fi
-# hubd (Go daemon owning the MMTP sockets) is on by default (empty HUBD_URL); HUBD_URL=off in docker/.env turns it off
-if [ "$ENABLE_HUBD" = 1 ]; then
-    kv_set "$DK/.env" HUBD_URL "http://hubd:9300"; note "hubd enabled (HUBD_URL=http://hubd:9300); hubd -> respd push is on by default"
-elif [ -z "$(kv_get "$DK/.env" HUBD_URL)" ]; then
-    note "hubd owns the hub sockets (default; new sessions fall back to the backends while it is down). HUBD_URL=off in docker/.env turns it off"
 fi
 
 # first install: size the containers for THIS machine (the compose defaults are generic)
@@ -455,9 +446,9 @@ wait_healthy() {  # wait_healthy <seconds> <svc...>  : all listed services (or a
 }
 psql_q() { dc exec -T postgres psql -U "$PGUSER_" -d "$PGDB_" -tAc "$1" | tr -d '[:space:]'; }
 
-say "Data layer (postgres, redis, redpanda)"
-dc up -d --no-build --pull never postgres redis redpanda
-wait_healthy 120 postgres redis redpanda || die "data layer not healthy:$UNHEALTHY  (docker compose -f $DK/docker-compose.yml logs --tail 50)"
+say "Data layer (postgres, redis)"
+dc up -d --no-build --pull never postgres redis redis-ctl
+wait_healthy 120 postgres redis redis-ctl || die "data layer not healthy:$UNHEALTHY  (docker compose -f $DK/docker-compose.yml logs --tail 50)"
 note "healthy"
 
 # ------------------------------------------------------- 6. backup ----------
@@ -612,10 +603,10 @@ echo "$(date -Is)|$VERSION|$MODE|from=${OLD_VERSION:-none}|backup=${BACKUP_FILE#
 HOST_SHOWN="${TLS_HOST:-$(hostname -I 2>/dev/null | awk '{print $1}')}"
 echo
 say "Done: $VERSION is live ($MODE)."
-note "open:         https://${HOST_SHOWN:-<server>}/        (Grafana: /grafana/, Kafka UI: via the dashboard's 'Open Redpanda' button)"
+note "open:         https://${HOST_SHOWN:-<server>}/        (Grafana: Monitoring tab > Open Grafana)"
 [ -n "$ADMIN_NOTE" ] && note "first login:  $ADMIN_NOTE"
 note "operate it:   $DEPLOY_DIR/manage.sh help      (status, logs, backup, rollback, reset-admin, ...)"
-note "guides:       $DEPLOY_DIR/docs/en (English), $DEPLOY_DIR/docs/fa (Persian)"
+note "guides:       $DEPLOY_DIR/docs/en"
 note "or by hand:   cd $DK && docker compose up -d | down | restart <svc>      (never add -v to down)"
 [ -n "$BACKUP_FILE" ] && note "backup:       $BACKUP_FILE"
 if [ "$INSTALLED" = 0 ]; then

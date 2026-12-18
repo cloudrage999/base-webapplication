@@ -11,10 +11,8 @@ with `X-Slot-Failover: 1` (see docker/nginx.conf, @slot_failover).  This middlew
     lifetime, old token left alive for GRACE_S seconds (in-flight requests, other tabs), the request is served with the new
     token and the response carries `X-Session-Token`, which the frontend adopts (HTTP and WebSocket then route to the new slot);
   * never touches POST/PUT/DELETE: those fail fast with 503 and succeed once the next GET has moved the session.
-Hub sessions of the dead process: with hubd (HUBD_URL) the hub connection outlives the backend, and the backend that serves
-the user next takes it over -- no reconnect, sequence numbers continue, responses resume at the last checkpoint (see
-mmtp_manager.reattach_session and routers/session._is_stale_session). Without hubd they are gone with it: the session is
-marked ended on the first request (it used to stay "connected" with no backend behind it) and the user reconnects.
+Live connections of the dead process (WebSocket, open terminals and desktops) are gone with it: the browser reconnects to
+the new slot by itself; an open remote session has to be opened again.
 """
 import json
 import logging

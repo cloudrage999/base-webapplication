@@ -2,8 +2,6 @@ failure-threshold: warning
 ignored:
   - DL3008   # apt packages are not version-pinned: base image tag is the pin
   - DL3013   # pip self-upgrade
-  - DL3003   # `cd` inside the Oracle client RUN is part of a single atomic layer
 trustedRegistries:
   - docker.io
-  - docker.redpanda.com
   - gcr.io

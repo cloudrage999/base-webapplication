@@ -9,9 +9,8 @@
 #   * POSTGRES_PASSWORD  an existing database volume still has the old password, so if the variable
 #                        is missing it is set to the legacy value 'trading123' to keep the system
 #                        running, with a loud warning. Then run ./rotate-db-password.sh.
-#   * ENCRYPTION_KEY     generated only if missing. NEVER change it afterwards: stored hub/DB
+#   * ENCRYPTION_KEY     generated only if missing. NEVER change it afterwards: the stored server
 #                        credentials are encrypted with it.
-#   * AKHQ_CLAIMS_TOKEN  generated if missing (backend <-> AKHQ shared token).
 #   * GRAFANA_ADMIN_PASSWORD  generated if missing (only used by the 'monitoring' profile).
 set -Eeuo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
@@ -56,10 +55,8 @@ fi
 
 if need ENCRYPTION_KEY; then
     set_kv ENCRYPTION_KEY "$(fernet_key)"
-    say "generated ENCRYPTION_KEY  (BACK THIS UP; losing it makes stored hub/DB credentials unreadable)"
+    say "generated ENCRYPTION_KEY  (BACK THIS UP; losing it makes the stored server credentials unreadable)"
 fi
-if need AKHQ_CLAIMS_TOKEN; then set_kv AKHQ_CLAIMS_TOKEN "$(rand_hex)"; say "generated AKHQ_CLAIMS_TOKEN"; fi
-if need HUBD_TOKEN; then set_kv HUBD_TOKEN "$(rand_hex)"; say "generated HUBD_TOKEN"; fi
 # Backups hold every user's stored credentials: they are encrypted by default now. Keep this value with ENCRYPTION_KEY --
 # without it the .enc dumps cannot be restored. (Blank it in .env on purpose only if you really want plain dumps.)
 if [ "$CHECK" -eq 0 ] && need BACKUP_PASSPHRASE; then set_kv BACKUP_PASSPHRASE "$(rand_hex)"; say "generated BACKUP_PASSPHRASE  (BACK THIS UP with ENCRYPTION_KEY; encrypted backups cannot be restored without it)"; fi

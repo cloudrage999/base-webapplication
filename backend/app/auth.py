@@ -116,7 +116,7 @@ async def hash_password(password: str) -> str:
     for password storage. Every call site for this function (and
     verify_password below) runs inside an `async def` request handler, on
     this app's single shared asyncio event loop (uvicorn --workers 1,
-    required by the in-memory MMTP session design -- see Dockerfile).
+    required by the in-process session state -- see Dockerfile).
     Calling passlib's hash()/verify() directly and synchronously, as this
     used to, blocks that ONE shared event loop for the FULL bcrypt
     duration on every single login, password change, admin password
@@ -243,6 +243,14 @@ async def create_token(user_id: int, username: str, role: str, must_change_passw
     else:
         print("Warning: Using in-memory session storage")
 
+    if role == "admin":
+        # The first administrator is created straight in the database (manage.sh reset-admin, the installer), not through the
+        # API: put them in the Team Workspace "Administrators" group at their first sign-in. Idempotent; never delays sign-in.
+        try:
+            from workspace import defaults as _ws_defaults
+            asyncio.get_running_loop().create_task(_ws_defaults.on_user_created(user_id, username, role))
+        except Exception:
+            pass
     return token
 
 # Endpoints a user with must_change_password=True is still allowed to hit --

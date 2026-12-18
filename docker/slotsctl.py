@@ -16,7 +16,7 @@ prometheus.yml and docker-compose.override.yml, keeps PLACEMENT_SLOTS in sync an
 N backends can never exhaust it. The checked-in files are simply the output for the default N.
 
 Sizing rule (recommend): one slot = one event loop = about one busy core and ~1.5 GB. The infrastructure (Postgres,
-Redis x2, Redpanda, nginx, Grafana ...) is reserved 2 cores and ~6.8 GB (Redis alone is capped at 6.4 GB since hotfix 21). N = min(max(cores-2, 4), (RAM_MB-6800)//1536), clamped
+Redis x2, guacd, nginx, Grafana ...) is reserved 2 cores and ~6.8 GB (Redis alone is capped at 6.4 GB since hotfix 21). N = min(max(cores-2, 4), (RAM_MB-6800)//1536), clamped
 to [2, 32]  (the 4 is the shipped count: a 4-core host keeps today's 4 slots; RAM still limits).
 """
 import argparse

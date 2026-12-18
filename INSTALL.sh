@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # INSTALL.sh -- run on the OFFLINE Ubuntu 24.04 server, from the extracted/copied appbase-transfer_* folder.
 #
-#   ./INSTALL.sh [--dir DIR] [--host IP-or-NAME] [--seed] [--enable-hubd] [--tune] [--yes] [...importer options]
+#   ./INSTALL.sh [--dir DIR] [--host IP-or-NAME] [--seed] [--tune] [--yes] [...importer options]
 #
 # 1 verifies SHA256SUMS            2 installs Docker + Compose from the carried packages if absent (needs sudo)
 # 3 [--tune] applies kernel settings 4 runs preflight-check.sh      5 unpacks the bundle and runs import-on-offline.sh

@@ -430,8 +430,6 @@ async def update_system_config(update: AppConfigUpdate, current_user: dict = Dep
 def _config_apply_note(key: str) -> str:
     if key == "REDIS_URL":
         return "Redis URL changed -- takes effect on next backend restart."
-    if key == "KAFKA_BOOTSTRAP_SERVERS":
-        return "Kafka producer is being reinitialized now."
     return "Takes effect immediately."
 
 

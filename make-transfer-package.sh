@@ -61,8 +61,7 @@ On the offline Ubuntu 24.04 server (as your normal admin user, in this folder):
     ./preflight-check.sh                      # optional: what is missing? (read-only)
     ./INSTALL.sh --dir /opt/appbase --host <server-ip-or-dns>
     #   add --seed          if this package was built with --with-data
-    #   add --enable-hubd   to let the Go daemon (hubd) own the hub sockets and push responses to respd
-    #   add --tune          to apply the kernel settings Redis/Redpanda want (needs sudo)
+    #   add --tune          to apply the kernel setting Redis wants (needs sudo)
     #   add --yes           to skip the questions
 
 INSTALL.sh verifies the checksums, installs Docker + Compose from the carried packages if they are missing,
