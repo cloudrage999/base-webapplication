@@ -78,11 +78,16 @@ export function TerminalView({ serverId, serverName, remote = false, autoConnect
 
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { if (autoConnect) void connect() }, [])
-  useEffect(() => {
+  useEffect(() => {                                       // re-measure on resize (fit changes with the font size: only re-observe)
     const ro = new ResizeObserver(fit)
     if (box.current) ro.observe(box.current)
-    return () => { ro.disconnect(); gen.current++; ws.current?.close(); ws.current = null; if (frame.current) cancelAnimationFrame(frame.current) }
+    return () => ro.disconnect()
   }, [fit])
+  useEffect(() => () => {                                 // leaving the view: stop any connect on its way, close the session
+    gen.current++; ws.current?.close(); ws.current = null
+    if (frame.current) cancelAnimationFrame(frame.current)
+    frame.current = 0                                     // or paint() would never schedule a frame again (remount)
+  }, [])
 
   const connect = async () => {
     const my = ++gen.current
