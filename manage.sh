@@ -32,9 +32,6 @@
 #   ./manage.sh undrain <slot>         allow new logins on it again
 #   ./manage.sh restore-test [dump]    prove a backup restores (into a scratch DB; touches nothing live)
 #   ./manage.sh secrets-check          fail if any shipped default / missing secret is still in use
-#   ./manage.sh redpanda-canary <tag>  would this Redpanda version run on THIS server? (throw-away container, touches nothing)
-#   ./manage.sh redpanda-switch <tag>  move to that Redpanda version (canary first, new data volume, automatic rollback)
-#   ./manage.sh redpanda-rollback      back to the previous Redpanda version and its data
 #   --- crash records, logs, disaster recovery (docker/drctl.sh; `bash docker/drctl.sh help`) ---
 #   ./manage.sh crash-sweep | crashes [N] | crash-show [n]   crash/OOM/restart records kept under logs/crash/ (survive re-creation)
 #   ./manage.sh logs-archive | diag    14-day daily log archive | one diagnostics file to send for support
@@ -63,58 +60,6 @@ kv_set() {
     else { [ -s "$1" ] && [ -n "$(tail -c1 "$1")" ] && echo; echo "$2=$3"; } >> "$1"; fi
 }
 
-# ---- Redpanda upgrade helpers ----------------------------------------------------------------------------------------------
-RP_REPO="docker.redpanda.com/redpandadata/redpanda"
-RP_PORT="127.0.0.1:29092"
-redpanda_canary() {   # redpanda_canary <tag>: 0 = this build starts, becomes healthy and passes a message through on this server
-    local tag="$1" img name st i ok=0 out f flags
-    img="$RP_REPO:$tag"; name="redpanda-canary-$$"
-    docker image inspect "$img" >/dev/null 2>&1 || die "$img is not on this server. On the internet-connected machine run:  REDPANDA_TAG=$tag ./export-for-offline.sh --full-images   and import that bundle first."
-    say "CPU features this server gives to containers (a newer build may need more than v22.3 did)"
-    flags="$(grep -m1 '^flags' /proc/cpuinfo 2>/dev/null || true)"
-    for f in sse4_2 avx avx2 bmi2; do if grep -qw "$f" <<<"$flags"; then note "$f: yes"; else note "$f: NO"; fi; done
-    say "starting a throw-away broker from $img (no network, no ports, temporary storage; the real Redpanda is not touched)"
-    docker rm -f "$name" >/dev/null 2>&1 || true
-    if ! docker run -d --name "$name" --network none --cap-add SYS_NICE --cap-add SYS_ADMIN --cap-add IPC_LOCK \
-            --security-opt no-new-privileges:true --ulimit nofile=65536:65536 --ulimit memlock=-1:-1 --memory 1g --cpus 1 "$img" \
-            redpanda start --overprovisioned --smp 1 --memory 512M --reserve-memory 0M --node-id 0 --mode dev-container \
-            --kafka-addr "PLAINTEXT://0.0.0.0:29092" --advertise-kafka-addr "PLAINTEXT://$RP_PORT" >/dev/null; then
-        docker rm -f "$name" >/dev/null 2>&1 || true; return 1
-    fi
-    for i in $(seq 1 45); do
-        st="$(docker inspect --format '{{.State.Status}}' "$name" 2>/dev/null || echo gone)"
-        [ "$st" = running ] || break
-        if docker exec "$name" rpk cluster health 2>/dev/null | grep -Eq 'Healthy:[[:space:]]+true'; then ok=1; break; fi
-        sleep 2
-    done
-    if [ "$ok" = 1 ]; then
-        ok=0
-        if docker exec "$name" rpk topic create canary -p 1 -X "brokers=$RP_PORT" >/dev/null 2>&1 \
-           && printf 'canary-ok\n' | docker exec -i "$name" rpk topic produce canary -X "brokers=$RP_PORT" >/dev/null 2>&1; then
-            out="$(timeout 30 docker exec "$name" rpk topic consume canary -n 1 -o start -X "brokers=$RP_PORT" 2>&1 || true)"
-            grep -q 'canary-ok' <<<"$out" && ok=1
-        fi
-    fi
-    if [ "$ok" = 1 ]; then
-        say "canary PASSED: $tag started, became healthy and carried a message on this server"
-        docker rm -f "$name" >/dev/null 2>&1 || true; return 0
-    fi
-    note "state: $(docker inspect --format '{{.State.Status}} (exit code {{.State.ExitCode}})' "$name" 2>/dev/null || echo 'container gone')"
-    note "last log lines:"; docker logs --tail 25 "$name" 2>&1 | sed 's/^/      /' || true
-    if [ "$(docker inspect --format '{{.State.ExitCode}}' "$name" 2>/dev/null || echo 0)" = 132 ]; then
-        note "exit code 132 = illegal instruction: this CPU (or the hypervisor's CPU mask) lacks an instruction set that build needs. Keep the current version."
-    fi
-    docker rm -f "$name" >/dev/null 2>&1 || true
-    say "canary FAILED for $tag: nothing was changed"; return 1
-}
-rp_apply() {   # rp_apply <tag|""> <volume|"">: point docker/.env at that version/volume (empty = the compose defaults), recreate, wait
-    local envf="$DK/.env"
-    if [ -n "$1" ]; then kv_set "$envf" REDPANDA_TAG "$1"; else sed -i '/^REDPANDA_TAG=/d' "$envf"; fi
-    if [ -n "$2" ]; then kv_set "$envf" REDPANDA_VOLUME "$2"; else sed -i '/^REDPANDA_VOLUME=/d' "$envf"; fi
-    dc up -d --no-build --pull never --force-recreate redpanda
-    wait_healthy 150 redpanda
-}
-
 current_version()  { kv_get "$DK/.env" APP_VERSION; }
 backend_svcs()     { dc config --services | grep -E '^backend' | sort; }
 first_backend()    { backend_svcs | head -n1; }
@@ -129,7 +74,7 @@ wait_healthy() {  # wait_healthy <seconds>
             st="$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "$id")"
             case "$st" in
                 healthy|running) ;;
-                exited)   # a ONE-SHOT job (e.g. spool-init) ends 'exited'; that is success only with exit code 0
+                exited)   # a ONE-SHOT job (e.g. guacd-init) ends 'exited'; that is success only with exit code 0
                     [ "$(docker inspect --format '{{.State.ExitCode}}' "$id")" = 0 ] || bad="$bad $svc(exited-failed)" ;;
                 *) bad="$bad $svc($st)";;
             esac
@@ -167,7 +112,7 @@ case "$cmd" in
         ;;
     up)       dc up -d --no-build --pull never "$@" ;;
     down)
-        for a in "$@"; do case "$a" in -v|--volumes) die "refusing: '$a' would DELETE the database/redis/kafka volumes. If you truly mean that, run docker compose yourself.";; esac; done
+        for a in "$@"; do case "$a" in -v|--volumes) die "refusing: '$a' would DELETE the database/redis volumes. If you truly mean that, run docker compose yourself.";; esac; done
         dc down "$@" ;;
     restart)  dc restart "$@" ;;
     logs)
@@ -295,7 +240,7 @@ case "$cmd" in
         [ -n "$target" ] || die "no previous version recorded -- name one: manage.sh rollback <version> (see: manage.sh versions)"
         cur="$(current_version)"
         docker image inspect "$APP_REPO:$target" >/dev/null 2>&1 || die "image $APP_REPO:$target is not on this server (pruned?)"
-        # every application image of THAT release (backend, hubd, respd, backup, ...) must be here, or `up` would fail half way
+        # every application image of THAT release (backend, backup, dockerhealth, ...) must be here, or `up` would fail half way
         tcf="$DEPLOY_DIR/releases/$target/files/docker/docker-compose.yml"; [ -f "$tcf" ] || tcf="$DK/docker-compose.yml"
         missing=""
         while read -r img; do
@@ -312,7 +257,7 @@ case "$cmd" in
         fi
         kv_set "$DK/.env" APP_VERSION "$target"
         dc up -d --no-build --pull never --remove-orphans
-        [ "${changed:-0}" = 1 ] && dc up -d --no-build --pull never --force-recreate --no-deps nginx akhq || true
+        [ "${changed:-0}" = 1 ] && dc up -d --no-build --pull never --force-recreate --no-deps nginx || true
         wait_healthy 240 || die "rolled back but services are not healthy -- check: ./manage.sh logs"
         echo "$target" > "$DEPLOY_DIR/.deployed-version"; [ -n "$cur" ] && echo "$cur" > "$DEPLOY_DIR/.previous-version"
         echo "$(date -Is)|$target|rollback|from=$cur" >> "$DEPLOY_DIR/releases/history.log"
@@ -329,7 +274,7 @@ case "$cmd" in
         keep=3; quiet=0
         while [ $# -gt 0 ]; do case "$1" in --keep) keep="${2:?}"; shift;; --quiet) quiet=1;; *) die "unknown option $1";; esac; shift; done
         live="$(current_version)"; prev="$(cat "$DEPLOY_DIR/.previous-version" 2>/dev/null || true)"
-        # application repositories = the ones built from this project (marketsim-backend, -hubd, -respd, -backup, -dockerhealth)
+        # application repositories = the ones built from this project (marketsim-backend, -backup, -dockerhealth)
         for repo in $(docker image ls --format '{{.Repository}}' | grep -E '^marketsim-' | sort -u); do
             n=0
             while read -r tag; do
@@ -342,38 +287,6 @@ case "$cmd" in
         done
         docker image prune -f >/dev/null 2>&1 || true                 # dangling layers only
         [ "$quiet" = 1 ] || say "pruned (kept live, previous and the newest $keep of each application image). Volumes are never touched." ;;
-    redpanda-canary)
-        [[ "${1:-}" =~ ^v?[0-9][A-Za-z0-9._-]*$ ]] || die "usage: manage.sh redpanda-canary <tag>   (a Redpanda release tag such as v24.3.x - see github.com/redpanda-data/redpanda/releases)"
-        redpanda_canary "$1" || exit 1 ;;
-    redpanda-switch)
-        [[ "${1:-}" =~ ^v?[0-9][A-Za-z0-9._-]*$ ]] || die "usage: manage.sh redpanda-switch <tag> [--skip-canary]"
-        tag="$1"; envf="$DK/.env"
-        [ "${2:-}" = "--skip-canary" ] || redpanda_canary "$tag" || die "not switching: the canary failed"
-        old_tag="$(kv_get "$envf" REDPANDA_TAG)"; old_vol="$(kv_get "$envf" REDPANDA_VOLUME)"
-        new_vol="marketsim_redpanda-data-$(printf '%s' "$tag" | tr -c 'A-Za-z0-9\n' '-' | sed 's/-*$//')"
-        [ "$old_vol" = "$new_vol" ] && die "already on $tag"
-        echo "Redpanda cannot open data written by an older feature release with a much newer one, so the new version gets a NEW, empty"
-        echo "data volume ($new_vol). The Kafka archive restarts empty (topics are re-created automatically; trading is not affected)."
-        echo "The old volume is kept untouched: ./manage.sh redpanda-rollback returns to it."
-        read -r -p "Type SWITCH to continue: " a; [ "$a" = SWITCH ] || die "aborted"
-        kv_set "$envf" REDPANDA_PREV_TAG "${old_tag:-default}"; kv_set "$envf" REDPANDA_PREV_VOLUME "${old_vol:-default}"
-        say "switching Redpanda to $tag"
-        if rp_apply "$tag" "$new_vol"; then
-            dc restart feedstats >/dev/null 2>&1 || true
-            say "Redpanda $tag is healthy. Check the dashboard 'Open Redpanda' and the Kafka feed tile; roll back any time with: ./manage.sh redpanda-rollback"
-        else
-            say "the new Redpanda did not become healthy: rolling back automatically"
-            rp_apply "${old_tag/default/}" "${old_vol/default/}" || die "rollback also failed: see 'docker compose logs redpanda'"
-            die "stayed on the previous Redpanda"
-        fi ;;
-    redpanda-rollback)
-        envf="$DK/.env"; pt="$(kv_get "$envf" REDPANDA_PREV_TAG)"; pv="$(kv_get "$envf" REDPANDA_PREV_VOLUME)"
-        [ -n "$pt" ] && [ -n "$pv" ] || die "nothing to roll back to (no earlier Redpanda switch recorded)"
-        say "returning to Redpanda ${pt/default/the shipped default} and its original data volume"
-        rp_apply "${pt/default/}" "${pv/default/}" || die "the previous Redpanda did not become healthy: see 'docker compose logs redpanda'"
-        sed -i '/^REDPANDA_PREV_TAG=/d;/^REDPANDA_PREV_VOLUME=/d' "$envf"
-        dc restart feedstats >/dev/null 2>&1 || true
-        say "rolled back" ;;
     hsts)
         # ./manage.sh hsts on|off -- Strict-Transport-Security for the web UI. Turn ON only after docker/certs/ca.crt is trusted on
         # every client: browsers refuse click-through on an HSTS host with an untrusted certificate.
@@ -420,7 +333,7 @@ case "$cmd" in
         chmod 644 "$DK/certs/server.crt"; chmod 600 "$DK/certs/server.key"
         if dc exec -T nginx nginx -t >/dev/null 2>&1; then
             dc restart nginx; say "installed. Browsers that already trust your company CA now see the new certificate; old files: $bk"
-            note "The generated ca.crt is no longer needed by users (keep it: Redpanda/Grafana helpers may still use it internally)."
+            note "The generated ca.crt is no longer needed by users (keep it: Grafana helpers may still use it internally)."
         else
             cp -p "$bk"/server.crt "$bk"/server.key "$DK/certs/" 2>/dev/null || true
             die "nginx rejected the new certificate/key; the previous files were put back (nothing changed)"
@@ -456,7 +369,7 @@ case "$cmd" in
         chk() { [ -n "$(kv_get "$envf" "$1")" ] || { echo "!! $1 is missing in docker/.env"; bad=1; }; }
         for k in POSTGRES_PASSWORD REDIS_PASSWORD ENCRYPTION_KEY; do chk "$k"; done
         [ "$(kv_get "$envf" POSTGRES_PASSWORD)" = "trading123" ] && { echo "!! POSTGRES_PASSWORD is still the shipped default"; bad=1; }
-        if dc ps --format '{{.Service}} {{.Publishers}}' 2>/dev/null | grep -E '^(postgres|redis|redpanda) .*[0-9]+->' ; then echo "!! a data store is publishing a host port"; bad=1; fi
+        if dc ps --format '{{.Service}} {{.Publishers}}' 2>/dev/null | grep -E '^(postgres|redis|redis-ctl) .*[0-9]+->' ; then echo "!! a data store is publishing a host port"; bad=1; fi
         [ -x "$DK/secretsctl.sh" ] && { ( cd "$DK" && ./secretsctl.sh check ) || bad=1; }
         [ "$bad" -eq 0 ] && say "secrets-check OK" || die "secrets-check FAILED" ;;
     health)
