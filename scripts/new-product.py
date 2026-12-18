@@ -42,7 +42,8 @@ def main():
     pairs = [
         ('App Base', title), ('AppBase', pascal), ('appBase', camel), ('APPBASE', ident.upper()),
         ('app-base', a.slug), ('app_base', a.slug.replace('-', '_')),
-        ('app_db', f'{ident}_db'), ('APP_DB', f'{ident.upper()}_DB'), ('appbase', ident),
+        ('app_db', f'{ident}_db'), ('APP_DB', f'{ident.upper()}_DB'), ('Appbase', ident.capitalize()), ('appbase', ident),
+        ('app base', title.lower()),
     ]
 
     changed = 0
@@ -70,10 +71,10 @@ def main():
 
     p = 'frontend-src/src/app/product.tsx'
     s = open(p, encoding='utf-8').read()
-    s = re.sub(r"import \{ \w+, type LucideIcon \} from 'lucide-react'", f"import {{ {a.icon}, type LucideIcon }} from 'lucide-react'", s, 1)
-    s = re.sub(r"name: '[^']*', accent: '[^']*',", f"name: {a.name!r}, accent: {a.accent!r},".replace('"', "'"), s, 1)
-    s = re.sub(r"tagline: '[^']*',", "tagline: " + repr(a.tagline).replace('"', "'") + ",", s, 1)
-    s = re.sub(r"icon: \w+ as LucideIcon", f"icon: {a.icon} as LucideIcon", s, 1)
+    s = re.sub(r"import \{ \w+, type LucideIcon \} from 'lucide-react'", f"import {{ {a.icon}, type LucideIcon }} from 'lucide-react'", s, count=1)
+    s = re.sub(r"name: '[^']*', accent: '[^']*',", f"name: {a.name!r}, accent: {a.accent!r},".replace('"', "'"), s, count=1)
+    s = re.sub(r"tagline: '[^']*',", "tagline: " + repr(a.tagline).replace('"', "'") + ",", s, count=1)
+    s = re.sub(r"icon: \w+ as LucideIcon", f"icon: {a.icon} as LucideIcon", s, count=1)
     open(p, 'w', encoding='utf-8').write(s)
 
     fix_csp_hash()
