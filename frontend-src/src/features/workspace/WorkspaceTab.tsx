@@ -3,7 +3,6 @@ import { SubTabs } from '@/components/ui/SubTabs'
 import { useTeamNav, type TeamSub } from '@/store/teamNav'
 import { useQuery } from '@tanstack/react-query'
 import { Bell, Users, LayoutDashboard, MessagesSquare, FolderGit2, Share2, Library, MessageSquareText, HardDrive, UserCircle2, DatabaseBackup } from 'lucide-react'
-import { PageHero } from '@/components/ui/PageHero'
 import { cn } from '@/lib/utils'
 import { SELECT, get, useWsUnread, type Focus, type Group, type Paged, type Status } from './api'
 import { OverviewPane } from './OverviewPane'
@@ -42,15 +41,13 @@ export function WorkspaceTab() {
 
   return (
     <div className="space-y-4">
-      <PageHero compact icon={FolderGit2} title="Team workspace" subtitle="Chat, share files and links, and discuss the work: everything your team does together, in one place."
-        actions={<select className={cn(SELECT, 'min-w-[11rem]')} aria-label="Group scope" value={gid ?? ''} onChange={(e) => setGid(e.target.value ? Number(e.target.value) : null)}>
+      {status.isError && <p role="alert" className="rounded-xl border border-danger/30 bg-danger/5 px-4 py-2 text-sm text-danger">Team workspace is unavailable: {(status.error as Error).message}. This only means the server could not open its team tables yet; it keeps retrying, so reload in a few seconds.</p>}
+      {/* no title card: like Monitoring and Configuration the tab starts with its bar; the group scope sits at its end */}
+      <SubTabs id="team" label="Team sections" value={(TOP[sub] ?? sub) as Sub} onChange={setSub}
+        right={<select className={cn(SELECT, 'min-w-[11rem]')} aria-label="Group scope" value={gid ?? ''} onChange={(e) => setGid(e.target.value ? Number(e.target.value) : null)}>
           <option value="">All my groups</option>
           {groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
-        </select>}>
-        {status.isError && <p className="mt-2 text-sm text-danger">Team workspace is unavailable: {(status.error as Error).message}. This only means the server could not open its team tables yet; it keeps retrying, so reload in a few seconds.</p>}
-      </PageHero>
-
-      <SubTabs id="team" label="Team sections" value={(TOP[sub] ?? sub) as Sub} onChange={setSub}
+        </select>}
         tabs={SUBS.map(([id, label, icon]) => ({ id, label, icon, badge: id === 'inbox' && unread > 0 ? <span className="rounded-full bg-danger px-1.5 text-[10px] font-bold leading-4 text-white">{unread > 99 ? '99+' : unread}</span> : undefined }))} />
         <div className="min-w-0 space-y-4">
           {(sub === 'library' || sub === 'shared') && <SubTabs id="teamlib" label="Library views" value={sub as 'library' | 'shared'} onChange={setSub} tabs={LIB_VIEWS.map(([id, label, icon]) => ({ id, label, icon }))} />}
