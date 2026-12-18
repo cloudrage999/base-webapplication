@@ -36,6 +36,9 @@ export default defineConfig({
     // can never collide with a cached old one under the same filename),
     // so no config change is required there either.
   },
+  // dev server only: scan every source file at start-up, so dependencies of lazily loaded tabs are pre-bundled up front instead of
+  // discovered in the browser (which re-bundles and fails the requests in flight with "504 Outdated Optimize Dep")
+  optimizeDeps: { entries: ['index.html', 'src/**/*.{ts,tsx}'] },
   server: {
     // node_modules may be a link to a shared copy (several products on one machine): let the dev server read it too
     fs: { allow: [searchForWorkspaceRoot(process.cwd()), fs.realpathSync(path.resolve(__dirname, 'node_modules'))] },
