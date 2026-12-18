@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# manage.sh -- day-to-day operations for the deployed Market Simulator.
+# manage.sh -- day-to-day operations for the deployed App Base.
 # Lives in the deployment directory (installed there by import-on-offline.sh);
 # works on <that directory>/docker/docker-compose.yml.
 #
@@ -45,8 +45,8 @@
 set -Eeuo pipefail
 DEPLOY_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DK="$DEPLOY_DIR/docker"
-PGUSER_="${MS_PGUSER:-postgres}"; PGDB_="${MS_PGDB:-trading_db}"
-APP_REPO="${MS_APP_REPO:-marketsim-backend}"
+PGUSER_="${MS_PGUSER:-postgres}"; PGDB_="${MS_PGDB:-app_db}"
+APP_REPO="${MS_APP_REPO:-appbase-backend}"
 
 die()  { printf '!! %s\n' "$*" >&2; exit 1; }
 say()  { printf '==> %s\n' "$*"; }
@@ -153,13 +153,13 @@ case "$cmd" in
         [ -n "$d" ] && [ -d "$d" ] || die "no backup set found - run ./manage.sh backup-now"
         say "verifying $d"
         pf="$DK/secrets/backup_passphrase"; [ -s "$pf" ] || { [ -n "${BACKUP_PASSPHRASE:-}" ] && { pf="$(umask 077; mktemp)"; printf %s "$BACKUP_PASSPHRASE" > "$pf"; PLAIN_TMP="$pf"; }; } || die "passphrase missing: $DK/secrets/backup_passphrase"
-        if docker inspect marketsim-backup >/dev/null 2>&1 && [ "$d" != "${d#"$DEPLOY_DIR"/backups/}" ] && [ "$pf" = "$DK/secrets/backup_passphrase" ]; then
+        if docker inspect appbase-backup >/dev/null 2>&1 && [ "$d" != "${d#"$DEPLOY_DIR"/backups/}" ] && [ "$pf" = "$DK/secrets/backup_passphrase" ]; then
             dc exec -T backup /usr/local/bin/backup.sh verify "/backups/${d#"$DEPLOY_DIR"/backups/}" && say "backup set is intact" || die "backup set FAILED verification"
         else
             BACKUP_PASSPHRASE_FILE="$pf" sh "$DK/backup/backup.sh" verify "$d" && say "backup set is intact" || die "backup set FAILED verification"
         fi ;;
     backup-export)
-        out="${1:-$HOME/marketsim-backups-$(date +%Y%m%d-%H%M%S).tar}"
+        out="${1:-$HOME/appbase-backups-$(date +%Y%m%d-%H%M%S).tar}"
         src="$DEPLOY_DIR/backups/auto"; [ -d "$src" ] || die "no backups yet"
         # the backups folder is private to the backup container's user (mode 700): read it through the container, own the result
         if [ -r "$src" ]; then ( umask 077; tar -C "$DEPLOY_DIR/backups" -cf "$out" auto )
@@ -274,8 +274,8 @@ case "$cmd" in
         keep=3; quiet=0
         while [ $# -gt 0 ]; do case "$1" in --keep) keep="${2:?}"; shift;; --quiet) quiet=1;; *) die "unknown option $1";; esac; shift; done
         live="$(current_version)"; prev="$(cat "$DEPLOY_DIR/.previous-version" 2>/dev/null || true)"
-        # application repositories = the ones built from this project (marketsim-backend, -backup, -dockerhealth)
-        for repo in $(docker image ls --format '{{.Repository}}' | grep -E '^marketsim-' | sort -u); do
+        # application repositories = the ones built from this project (appbase-backend, -backup, -dockerhealth)
+        for repo in $(docker image ls --format '{{.Repository}}' | grep -E '^appbase-' | sort -u); do
             n=0
             while read -r tag; do
                 [ -z "$tag" ] && continue

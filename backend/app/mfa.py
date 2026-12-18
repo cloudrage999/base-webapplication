@@ -19,7 +19,7 @@ from typing import List, Optional, Tuple
 from urllib.parse import quote
 
 STEP, DIGITS, WINDOW = 30, 6, 1
-ISSUER = "Market Simulator"
+ISSUER = "App Base"
 
 
 def new_secret() -> str:

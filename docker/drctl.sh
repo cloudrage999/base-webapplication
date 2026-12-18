@@ -32,9 +32,9 @@ DEPLOY_DIR="${MS_DEPLOY_DIR:-$(dirname "$DK")}"
 LOGS="${MS_LOG_DIR:-$DEPLOY_DIR/logs}"
 DOCKER="${DOCKER:-docker}"
 AUTO="$DEPLOY_DIR/backups/auto"
-BKC="${MS_BACKUP_CONTAINER:-marketsim-backup}"; PGC="${MS_PG_CONTAINER:-marketsim-postgres}"
-PGUSER_="${MS_PGUSER:-postgres}"; PGDB_="${MS_PGDB:-trading_db}"
-PROJECT="${MS_PROJECT:-marketsim}"
+BKC="${MS_BACKUP_CONTAINER:-appbase-backup}"; PGC="${MS_PG_CONTAINER:-appbase-postgres}"
+PGUSER_="${MS_PGUSER:-postgres}"; PGDB_="${MS_PGDB:-app_db}"
+PROJECT="${MS_PROJECT:-appbase}"
 
 die()  { printf '!! %s\n' "$*" >&2; exit 1; }
 say()  { printf '==> %s\n' "$*"; }
@@ -170,7 +170,7 @@ cmd_dr_status() {
     elif [ "$rc" = 0 ]; then mark ok; echo "$ps"
     else mark bad; echo "$ps"; warn=1; fi
     # 4b hot standby (only reported when it was set up)
-    if "$DOCKER" inspect "${MS_REPLICA_CONTAINER:-marketsim-postgres-replica}" >/dev/null 2>&1; then
+    if "$DOCKER" inspect "${MS_REPLICA_CONTAINER:-appbase-postgres-replica}" >/dev/null 2>&1; then
         local rl rs rlag rsec; rl="$(replica_line)"; IFS='|' read -r rs rlag rsec <<<"${rl:-||}"
         if [ "$rs" = streaming ]; then mark ok; echo "hot standby: streaming, ${rlag} behind (replay lag ${rsec}s)"
         else mark bad; echo "hot standby: NOT streaming (${rs:-no slot}) -- ./manage.sh replica-status"; warn=1; fi
@@ -221,7 +221,7 @@ wal_chain_check() {
 }
 cmd_offsite_push() {
     local dest opts src t; dest="${OFFSITE_DEST:-$(env_get OFFSITE_DEST)}"; opts="${OFFSITE_SSH_OPTS:-$(env_get OFFSITE_SSH_OPTS)}"
-    [ -n "$dest" ] || die "set OFFSITE_DEST in docker/.env first, e.g. OFFSITE_DEST=backup@10.0.0.9:/srv/marketsim   (or a mounted path such as /mnt/nas/marketsim)"
+    [ -n "$dest" ] || die "set OFFSITE_DEST in docker/.env first, e.g. OFFSITE_DEST=backup@10.0.0.9:/srv/appbase   (or a mounted path such as /mnt/nas/appbase)"
     need_auto_readable; mkdir -p "$LOGS"
     set_=$(newest_set); [ -n "$set_" ] || die "no backup set yet"
     say "pushing $AUTO -> $dest"
@@ -284,8 +284,8 @@ cmd_pitr_restore() {
     echo "The current database volume is NOT touched. The application is stopped while PostgreSQL is switched. Users, configs and every other row"
     echo "created AFTER $target will not be in the restored database (they stay in the old volume: pitr-rollback)."
     read -r -p "Type PITR-RESTORE to continue: " a; [ "$a" = PITR-RESTORE ] || { rm -rf "$stage"; die "aborted"; }
-    local ts newvol oldvol image uid; ts="$(date +%Y%m%d%H%M%S)"; newvol="marketsim_postgres-pitr-$ts"
-    oldvol="$(env_get POSTGRES_VOLUME)"; oldvol="${oldvol:-marketsim_postgres-data}"
+    local ts newvol oldvol image uid; ts="$(date +%Y%m%d%H%M%S)"; newvol="appbase_postgres-pitr-$ts"
+    oldvol="$(env_get POSTGRES_VOLUME)"; oldvol="${oldvol:-appbase_postgres-data}"
     image="$("$DOCKER" inspect --format '{{.Config.Image}}' "$PGC")"; uid="$("$DOCKER" run --rm --entrypoint id "$image" -u postgres)"
     "$DOCKER" volume create "$newvol" >/dev/null
     say "unpacking the base backup into $newvol"
@@ -341,7 +341,7 @@ cmd_pitr_rollback() {
 }
 
 # ============================================================== hot standby (streaming replica)
-RPC="${MS_REPLICA_CONTAINER:-marketsim-postgres-replica}"; RSLOT="marketsim_standby"
+RPC="${MS_REPLICA_CONTAINER:-appbase-postgres-replica}"; RSLOT="appbase_standby"
 # COMPOSE_PROFILES is a comma list; kv_set refuses commas, so these two edit it on their own (names are [a-z0-9_-] only)
 profile_on()  { local cur; cur="$(env_get COMPOSE_PROFILES)"; case ",$cur," in *",$1,"*) return 0 ;; esac
                 cur="${cur:+$cur,}$1"; if grep -qE '^COMPOSE_PROFILES=' "$DK/.env" 2>/dev/null; then sed -i "s|^COMPOSE_PROFILES=.*|COMPOSE_PROFILES=$cur|" "$DK/.env"; else echo "COMPOSE_PROFILES=$cur" >> "$DK/.env"; fi; }
@@ -393,7 +393,7 @@ cmd_replica_disable() {
     dc --profile replica rm -sf postgres-replica >/dev/null 2>&1 || true
     profile_off replica
     pq "select pg_drop_replication_slot('$RSLOT') from pg_replication_slots where slot_name='$RSLOT' and not active" >/dev/null 2>&1 || true
-    local v; v="$(env_get POSTGRES_REPLICA_VOLUME)"; note "to also free its disk: docker volume rm ${v:-marketsim_postgres-replica-data}  (replica-enable copies afresh)"
+    local v; v="$(env_get POSTGRES_REPLICA_VOLUME)"; note "to also free its disk: docker volume rm ${v:-appbase_postgres-replica-data}  (replica-enable copies afresh)"
 }
 cmd_replica_promote() {
     local yes=0; [ "${1:-}" = "--yes" ] && yes=1
@@ -407,8 +407,8 @@ cmd_replica_promote() {
     echo "Afterwards there is no standby; run ./manage.sh replica-enable again to build a fresh one."
     if [ "$yes" != 1 ]; then read -r -p "Type PROMOTE to continue: " a; [ "$a" = PROMOTE ] || die "aborted"; fi
     local ts oldvol newvol; ts="$(date +%Y%m%d%H%M%S)"
-    oldvol="$(env_get POSTGRES_VOLUME)"; oldvol="${oldvol:-marketsim_postgres-data}"
-    newvol="$(env_get POSTGRES_REPLICA_VOLUME)"; newvol="${newvol:-marketsim_postgres-replica-data}"
+    oldvol="$(env_get POSTGRES_VOLUME)"; oldvol="${oldvol:-appbase_postgres-data}"
+    newvol="$(env_get POSTGRES_REPLICA_VOLUME)"; newvol="${newvol:-appbase_postgres-replica-data}"
     say "1/5 stopping the primary"; dc stop postgres >/dev/null 2>&1 || true
     say "2/5 promoting the standby"
     [ "$(rq 'select pg_promote(true, 120)')" = t ] || die "promotion failed (./manage.sh logs postgres-replica); the old primary is only stopped: ./manage.sh up brings it back"
@@ -416,7 +416,7 @@ cmd_replica_promote() {
     dc --profile replica rm -sf postgres-replica >/dev/null 2>&1 || true
     echo "$oldvol" > "$DK/.replica-previous-volume"
     kv_set "$DK/.env" POSTGRES_VOLUME "$newvol"
-    kv_set "$DK/.env" POSTGRES_REPLICA_VOLUME "marketsim_postgres-replica-$ts"
+    kv_set "$DK/.env" POSTGRES_REPLICA_VOLUME "appbase_postgres-replica-$ts"
     profile_off replica
     say "4/5 starting the application on it"
     dc up -d --no-build --pull never >/dev/null || die "start failed: ./manage.sh status"
@@ -427,10 +427,10 @@ cmd_replica_promote() {
 }
 
 # ============================================================== schedule
-cron_file="${MS_CRON_FILE:-/etc/cron.d/marketsim-dr}"
+cron_file="${MS_CRON_FILE:-/etc/cron.d/appbase-dr}"
 cron_text() {
     cat <<EOF
-# Market Simulator: crash records, log archive, restore drill, off-site copy.  Installed by ./manage.sh schedule-install
+# App Base: crash records, log archive, restore drill, off-site copy.  Installed by ./manage.sh schedule-install
 SHELL=/bin/bash
 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 * * * * *   root  bash $DK/drctl.sh crash-sweep   >> $LOGS/drctl.log 2>&1

@@ -1,4 +1,4 @@
-# Market Simulator Web
+# App Base Web
 
 FastAPI + React/TypeScript + nginx + Docker. Orders go to an MMTP hub; Redis / PostgreSQL / Redpanda hold state; reference data and the
 order book are read, read-only, from the exchange's Oracle database.
@@ -34,7 +34,7 @@ Then https://localhost. No Oracle at hand: `FAKE_ORACLE=1` in `backend/.env`. Pl
 
 | Script | Runs on | Purpose |
 |---|---|---|
-| `make-release.sh` | build machine (Jenkins) | **one** `build/marketsim-release_<version>.tar.gz` for every server scenario |
+| `make-release.sh` | build machine (Jenkins) | **one** `build/appbase-release_<version>.tar.gz` for every server scenario |
 | `release-install.sh` → `install.sh` | server | detects raw server / Docker only / existing install and does the right thing (`--plan` shows it) |
 | `make-transfer-package.sh`, `export-for-offline.sh`, `export-prereqs.sh`, `export-native.sh` | build machine | the building blocks used by `make-release.sh` |
 | `INSTALL.sh`, `import-on-offline.sh`, `install-prereqs.sh`, `install-native.sh`, `preflight-check.sh` | server | the building blocks used by `install.sh` |

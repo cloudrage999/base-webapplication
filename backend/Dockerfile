@@ -33,7 +33,7 @@ ENV PYTHONDONTWRITEBYTECODE=1
 ENV PYTHONUNBUFFERED=1
 ENV PYTHONPATH=/app
 ENV PIP_DISABLE_PIP_VERSION_CHECK=1
-LABEL org.opencontainers.image.title="marketsim-backend"
+LABEL org.opencontainers.image.title="appbase-backend"
 
 WORKDIR /app
 

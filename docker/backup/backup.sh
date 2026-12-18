@@ -23,7 +23,7 @@
 set -eu
 # Locations are overridable so the whole script can be exercised on a plain machine (tests/test_backup_drill.py does exactly that).
 OUT="${BACKUP_OUT:-/backups/auto}"
-PGH="${BACKUP_PG_HOST:-postgres}"; PGU="${BACKUP_PG_USER:-postgres}"; PGD="${BACKUP_PG_DB:-trading_db}"; PGP="${BACKUP_PG_PORT:-5432}"
+PGH="${BACKUP_PG_HOST:-postgres}"; PGU="${BACKUP_PG_USER:-postgres}"; PGD="${BACKUP_PG_DB:-app_db}"; PGP="${BACKUP_PG_PORT:-5432}"
 RDH="${BACKUP_REDIS_HOST:-redis}"; RDP="${BACKUP_REDIS_PORT:-6379}"
 CFG="${BACKUP_CFG_DIR:-/cfg}"                 # the docker/ folder, mounted read-only: .env, secrets, certs, nginx.conf, monitoring/...
 GRAF="${BACKUP_GRAFANA_DIR:-/grafana}"        # the Grafana data volume, mounted read-only

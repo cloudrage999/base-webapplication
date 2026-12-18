@@ -16,7 +16,7 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 VERSION = sys.argv[sys.argv.index('--version') + 1] if '--version' in sys.argv else '2026-11 UI refresh and security'
 DATE = datetime.date.today().isoformat()
 L = {
- 'en': dict(rtl=False, font='Calibri', mono='Consolas', title='Market Simulator — Complete Guide', sub='Installation, operation, user guide and developer guide', toc='Contents', ver='Version', date='Date', lang='Language: English', page='Page', name='Application_Complete_Guide_EN', dir='en'),
+ 'en': dict(rtl=False, font='Calibri', mono='Consolas', title='App Base — Complete Guide', sub='Installation, operation, user guide and developer guide', toc='Contents', ver='Version', date='Date', lang='Language: English', page='Page', name='Application_Complete_Guide_EN', dir='en'),
  'fa': dict(rtl=True, font='Vazirmatn', mono='DejaVu Sans Mono', title='شبیه‌ساز بازار — راهنمای کامل', sub='نصب، بهره‌برداری، راهنمای کاربر و راهنمای توسعه‌دهنده', toc='فهرست مطالب', ver='نسخه', date='تاریخ', lang='زبان: فارسی', page='صفحه', name='Application_Complete_Guide_FA', dir='fa'),
 }
 NAVY = RGBColor(0x1E, 0x2A, 0x5A)

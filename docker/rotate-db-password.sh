@@ -16,7 +16,7 @@ if [ "${1:-}" != "--yes" ]; then
 fi
 new="$(openssl rand -hex 32)"
 docker compose -f docker-compose.yml exec -T postgres \
-    psql -U postgres -d trading_db -v ON_ERROR_STOP=1 -c "ALTER USER postgres PASSWORD '$new'" >/dev/null
+    psql -U postgres -d app_db -v ON_ERROR_STOP=1 -c "ALTER USER postgres PASSWORD '$new'" >/dev/null
 if grep -qE '^POSTGRES_PASSWORD=' .env; then sed -i "s|^POSTGRES_PASSWORD=.*|POSTGRES_PASSWORD=$new|" .env
 else echo "POSTGRES_PASSWORD=$new" >> .env; fi
 chmod 600 .env

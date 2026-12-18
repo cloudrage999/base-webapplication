@@ -1,8 +1,8 @@
 {
- "uid": "marketsim-logs",
- "title": "Market Simulator \u2014 Logs",
+ "uid": "appbase-logs",
+ "title": "App Base \u2014 Logs",
  "tags": [
-  "marketsim",
+  "appbase",
   "logs"
  ],
  "timezone": "browser",
@@ -25,10 +25,10 @@
     },
     "query": {
      "label": "service",
-     "stream": "{project=\"marketsim\"}",
+     "stream": "{project=\"appbase\"}",
      "type": 1
     },
-    "definition": "label_values({project=\"marketsim\"}, service)",
+    "definition": "label_values({project=\"appbase\"}, service)",
     "includeAll": true,
     "multi": true,
     "current": {
@@ -81,7 +81,7 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "sum by (service) (count_over_time({project=\"marketsim\", service=~\"$service\", level=~\"$level\"} |= \"$search\" [$__interval]))",
+     "expr": "sum by (service) (count_over_time({project=\"appbase\", service=~\"$service\", level=~\"$level\"} |= \"$search\" [$__interval]))",
      "legendFormat": "{{service}}"
     }
    ],
@@ -115,7 +115,7 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "sum(count_over_time({project=\"marketsim\", service=~\"$service\", level=~\"error|critical\"} [$__range]))"
+     "expr": "sum(count_over_time({project=\"appbase\", service=~\"$service\", level=~\"error|critical\"} [$__range]))"
     }
    ],
    "options": {
@@ -166,7 +166,7 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "{project=\"marketsim\", service=~\"$service\"} |~ \"(?i)error|traceback|panic|exception\" |= \"$search\""
+     "expr": "{project=\"appbase\", service=~\"$service\"} |~ \"(?i)error|traceback|panic|exception\" |= \"$search\""
     }
    ],
    "options": {
@@ -194,7 +194,7 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "{project=\"marketsim\", service=~\"$service\", level=~\"$level\"} |= \"$search\""
+     "expr": "{project=\"appbase\", service=~\"$service\", level=~\"$level\"} |= \"$search\""
     }
    ],
    "options": {

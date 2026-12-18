@@ -51,14 +51,14 @@ def test_policy():
 
 
 def test_qr_svg_decodes():
-    svg = qr.svg("otpauth://totp/MarketSim:alice?secret=JBSWY3DPEHPK3PXP&issuer=MarketSim")
+    svg = qr.svg("otpauth://totp/AppBase:alice?secret=JBSWY3DPEHPK3PXP&issuer=AppBase")
     assert svg.startswith("<svg") and "</svg>" in svg
     try:
         import cv2  # noqa: F401  (system OpenCV only; the check is skipped where it is missing)
         import numpy as np
     except Exception:
         pytest.skip("OpenCV not available")
-    m = qr.encode("otpauth://totp/MarketSim:alice?secret=JBSWY3DPEHPK3PXP&issuer=MarketSim")
+    m = qr.encode("otpauth://totp/AppBase:alice?secret=JBSWY3DPEHPK3PXP&issuer=AppBase")
     n = len(m)
     img = np.full(((n + 8) * 8, (n + 8) * 8), 255, np.uint8)
     for y in range(n):
@@ -67,7 +67,7 @@ def test_qr_svg_decodes():
                 img[(y + 4) * 8:(y + 5) * 8, (x + 4) * 8:(x + 5) * 8] = 0
     det = cv2.QRCodeDetectorAruco() if hasattr(cv2, "QRCodeDetectorAruco") else cv2.QRCodeDetector()
     text, _, _ = det.detectAndDecode(img)
-    assert text.startswith("otpauth://totp/MarketSim:alice")
+    assert text.startswith("otpauth://totp/AppBase:alice")
 
 
 # ---------------------------------------------------------------------------------------------------------------------- flow

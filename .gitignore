@@ -31,8 +31,8 @@ backend/debs/*.part
 # generated artefacts (never commit): release packages, transfer folders, benchmark output, local trees
 build/
 offline-bundle_*
-marketsim-transfer_*
-marketsim-release_*
+appbase-transfer_*
+appbase-release_*
 performance/
 tree.txt
 *.rdb

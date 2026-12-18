@@ -2,8 +2,8 @@
 # make-transfer-package.sh -- run on the ONLINE machine, from the project root. Produces ONE folder to copy to the
 # offline server (USB disk, scp, ...) that contains everything needed to go from a RAW Ubuntu 24.04 to a running stack:
 #
-#   marketsim-transfer_<version>/
-#     marketsim-prereqs_ubuntu24.04_*.tar.gz   Docker Engine + Compose v2 + openssl/curl/ca-certificates (offline apt repo)
+#   appbase-transfer_<version>/
+#     appbase-prereqs_ubuntu24.04_*.tar.gz   Docker Engine + Compose v2 + openssl/curl/ca-certificates (offline apt repo)
 #     offline-bundle_<version>.tar.gz          all application + third-party images, compose/nginx/monitoring files, scripts
 #     preflight-check.sh  INSTALL.sh  README.txt  SHA256SUMS
 #
@@ -51,15 +51,15 @@ else
 fi
 
 echo "==> [3/3] Assembling"
-FINAL="$OUT/marketsim-transfer_${VERSION}"; [ -e "$FINAL" ] && die "$FINAL already exists"
+FINAL="$OUT/appbase-transfer_${VERSION}"; [ -e "$FINAL" ] && die "$FINAL already exists"
 cp -p preflight-check.sh INSTALL.sh "$STAGE/"; chmod 755 "$STAGE/preflight-check.sh" "$STAGE/INSTALL.sh"
 cat > "$STAGE/README.txt" <<TXT
-Market Simulator transfer package ${VERSION}
+App Base transfer package ${VERSION}
 
 On the offline Ubuntu 24.04 server (as your normal admin user, in this folder):
 
     ./preflight-check.sh                      # optional: what is missing? (read-only)
-    ./INSTALL.sh --dir /opt/marketsim --host <server-ip-or-dns>
+    ./INSTALL.sh --dir /opt/appbase --host <server-ip-or-dns>
     #   add --seed          if this package was built with --with-data
     #   add --enable-hubd   to let the Go daemon (hubd) own the hub sockets and push responses to respd
     #   add --tune          to apply the kernel settings Redis/Redpanda want (needs sudo)
@@ -67,9 +67,9 @@ On the offline Ubuntu 24.04 server (as your normal admin user, in this folder):
 
 INSTALL.sh verifies the checksums, installs Docker + Compose from the carried packages if they are missing,
 runs the preflight check, then runs import-on-offline.sh. Re-running it is safe; the same command also updates.
-Afterwards back up the secrets:  /opt/marketsim/docker/secretsctl.sh backup /safe/place/marketsim-secrets.enc
+Afterwards back up the secrets:  /opt/appbase/docker/secretsctl.sh backup /safe/place/appbase-secrets.enc
 TXT
 ( cd "$STAGE" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS )
 mv "$STAGE" "$FINAL"; trap - EXIT
 echo; echo "==> Done: $FINAL  ($(du -sh "$FINAL" | cut -f1))"
-echo "    Copy the whole folder to the server, then:  cd $(basename "$FINAL") && ./INSTALL.sh --dir /opt/marketsim --host <server-ip>"
+echo "    Copy the whole folder to the server, then:  cd $(basename "$FINAL") && ./INSTALL.sh --dir /opt/appbase --host <server-ip>"

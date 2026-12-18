@@ -2,7 +2,7 @@
 # evaluated by Prometheus and shown in Grafana under Alerting -> Alert rules (data-source managed),
 # and in the dashboard's "firing alerts" panel.
 groups:
-  - name: marketsim
+  - name: appbase
     rules:
       - alert: BackendDown
         expr: up{job="backend"} == 0
@@ -11,21 +11,21 @@ groups:
         annotations: { summary: "backend slot {{ $labels.slot }} is down (its users are moved to another slot at their next request)" }
 
       - alert: EventLoopLagHigh
-        expr: marketsim_event_loop_lag_ms{stat="p99"} > 250
+        expr: appbase_event_loop_lag_ms{stat="p99"} > 250
         for: 2m
         labels: { severity: warning }
         annotations: { summary: "slot {{ $labels.slot }}: event-loop p99 lag {{ $value }} ms (users on it see stalls)" }
 
       - alert: CpuThrottling
         expr: >
-          sum by (name) (rate(container_cpu_cfs_throttled_periods_total{name=~"marketsim-backend-.*"}[1m]))
-          / sum by (name) (rate(container_cpu_cfs_periods_total{name=~"marketsim-backend-.*"}[1m])) > 0.25
+          sum by (name) (rate(container_cpu_cfs_throttled_periods_total{name=~"appbase-backend-.*"}[1m]))
+          / sum by (name) (rate(container_cpu_cfs_periods_total{name=~"appbase-backend-.*"}[1m])) > 0.25
         for: 2m
         labels: { severity: warning }
         annotations: { summary: "{{ $labels.name }} is CPU-throttled in >25% of periods: raise its cpus limit or rebalance users" }
 
       - alert: LoginFailureSpike
-        expr: sum(increase(marketsim_login_total{outcome="failed"}[5m])) > 50
+        expr: sum(increase(appbase_login_total{outcome="failed"}[5m])) > 50
         for: 0m
         labels: { severity: warning }
         annotations: { summary: "{{ $value }} failed logins in 5 minutes (guessing attempt?)" }
@@ -55,56 +55,56 @@ groups:
         annotations: { summary: "less than 15% disk space left (Postgres/Redis volumes and backups live here)" }
 
       - alert: ContainerOOMKilled
-        expr: increase(container_oom_events_total{name=~"marketsim-.*"}[10m]) > 0
+        expr: increase(container_oom_events_total{name=~"appbase-.*"}[10m]) > 0
         for: 0m
         labels: { severity: critical }
         annotations: { summary: "{{ $labels.name }} was OOM-killed: raise its mem_limit" }
 
       - alert: ContainerDown
-        expr: marketsim_container_up == 0
+        expr: appbase_container_up == 0
         for: 1m
         labels: { severity: critical }
         annotations: { summary: "{{ $labels.container }} is not running" }
 
       - alert: ContainerUnhealthy
-        expr: marketsim_container_health == 0
+        expr: appbase_container_health == 0
         for: 1m
         labels: { severity: critical }
         annotations: { summary: "{{ $labels.container }} failing its health check" }
 
       - alert: ContainerRestartLoop
-        expr: increase(marketsim_container_restarts[15m]) >= 3
+        expr: increase(appbase_container_restarts[15m]) >= 3
         labels: { severity: warning }
         annotations: { summary: "{{ $labels.container }} restarted 3+ times in 15 min" }
 
       - alert: BackgroundTaskDown
-        expr: marketsim_bg_task_up == 0
+        expr: appbase_bg_task_up == 0
         for: 2m
         labels: { severity: critical }
         annotations: { summary: "slot {{ $labels.slot }}: background task '{{ $labels.name }}' is not running (archiving / reaping / sweeps stopped)" }
 
       - alert: BackgroundTaskRestarting
-        expr: increase(marketsim_bg_task_restarts_total[15m]) > 2
+        expr: increase(appbase_bg_task_restarts_total[15m]) > 2
         labels: { severity: warning }
         annotations: { summary: "slot {{ $labels.slot }}: background task '{{ $labels.name }}' keeps crashing (see backend logs)" }
 
       # --- added from the tools-usage review (2026-10) ---
       - alert: TlsCertificateExpiresSoon
-        expr: marketsim_tls_cert_seconds_left > 0 and marketsim_tls_cert_seconds_left < 14 * 86400
+        expr: appbase_tls_cert_seconds_left > 0 and appbase_tls_cert_seconds_left < 14 * 86400
         for: 1h
         labels: { severity: warning }
         annotations: { summary: "a TLS certificate expires in under 14 days (rerun docker/generate_certs.sh or replace docker/certs/*.crt)" }
 
       - alert: TlsCertificateExpired
-        expr: marketsim_tls_cert_seconds_left < 0 and marketsim_tls_cert_seconds_left != -1
+        expr: appbase_tls_cert_seconds_left < 0 and appbase_tls_cert_seconds_left != -1
         labels: { severity: critical }
         annotations: { summary: "a TLS certificate has EXPIRED" }
 
       - alert: BackupTooOld
-        expr: marketsim_backup_age_seconds > 24 * 3600
+        expr: appbase_backup_age_seconds > 24 * 3600
         for: 30m
         labels: { severity: warning }
-        annotations: { summary: "the newest backup is over 24 h old (the backup container runs every BACKUP_INTERVAL_HOURS=6 h by default): check `docker logs marketsim-backup`" }
+        annotations: { summary: "the newest backup is over 24 h old (the backup container runs every BACKUP_INTERVAL_HOURS=6 h by default): check `docker logs appbase-backup`" }
 
       - alert: RedisWillFillSoon
         expr: predict_linear(redis_memory_used_bytes[30m], 3600) > redis_memory_max_bytes and redis_memory_max_bytes > 0
@@ -138,18 +138,18 @@ groups:
         annotations: { summary: "{{ $labels.mountpoint }} is projected to run out of space within 6 hours (backups or logs?)" }
 
       - alert: ContainerHealRestarted
-        expr: increase(marketsim_heal_restarts_total[30m]) > 0
+        expr: increase(appbase_heal_restarts_total[30m]) > 0
         labels: { severity: warning }
         annotations: { summary: "self-healing restarted {{ $labels.container }} (it stayed unhealthy): look at its logs for the root cause" }
 
       - alert: ContainerHealGaveUp
-        expr: marketsim_heal_gave_up == 1
+        expr: appbase_heal_gave_up == 1
         for: 1m
         labels: { severity: critical }
         annotations: { summary: "{{ $labels.container }} is still unhealthy after the maximum automatic restarts; needs a human (docker compose logs)" }
 
       - alert: ContainerHealRestartFailing
-        expr: increase(marketsim_heal_restart_failures_total[15m]) > 0
+        expr: increase(appbase_heal_restart_failures_total[15m]) > 0
         labels: { severity: warning }
         annotations: { summary: "self-healing tried to restart {{ $labels.container }} but Docker (or the proxy) refused: check docker compose logs dockerhealth dockerproxy" }
 

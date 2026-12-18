@@ -1,8 +1,8 @@
 {
-  "uid": "marketsim-infra",
-  "title": "Market Simulator - infrastructure (servers)",
+  "uid": "appbase-infra",
+  "title": "App Base - infrastructure (servers)",
   "tags": [
-    "marketsim"
+    "appbase"
   ],
   "timezone": "browser",
   "schemaVersion": 39,
@@ -37,7 +37,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(max by (server) (marketsim_infra_up))",
+          "expr": "sum(max by (server) (appbase_infra_up))",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
@@ -71,7 +71,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "count(max by (server) (marketsim_infra_up) == 0) or vector(0)",
+          "expr": "count(max by (server) (appbase_infra_up) == 0) or vector(0)",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
@@ -122,7 +122,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "max(marketsim_infra_cycle_seconds)",
+          "expr": "max(appbase_infra_cycle_seconds)",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
@@ -162,7 +162,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "max by (server) (marketsim_infra_cpu_percent)",
+          "expr": "max by (server) (appbase_infra_cpu_percent)",
           "legendFormat": "{{server}}",
           "datasource": {
             "type": "prometheus",
@@ -215,7 +215,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "max by (server) (marketsim_infra_memory_percent)",
+          "expr": "max by (server) (appbase_infra_memory_percent)",
           "legendFormat": "{{server}}",
           "datasource": {
             "type": "prometheus",
@@ -268,7 +268,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "max by (server) (marketsim_infra_disk_max_percent)",
+          "expr": "max by (server) (appbase_infra_disk_max_percent)",
           "legendFormat": "{{server}}",
           "datasource": {
             "type": "prometheus",
@@ -321,7 +321,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "max by (server) (marketsim_infra_load1_per_core)",
+          "expr": "max by (server) (appbase_infra_load1_per_core)",
           "legendFormat": "{{server}}",
           "datasource": {
             "type": "prometheus",
@@ -372,7 +372,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "max by (server) (marketsim_infra_net_bytes_per_second{direction=\"rx\"})",
+          "expr": "max by (server) (appbase_infra_net_bytes_per_second{direction=\"rx\"})",
           "legendFormat": "{{server}}",
           "datasource": {
             "type": "prometheus",
@@ -423,7 +423,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "max by (server) (marketsim_infra_net_bytes_per_second{direction=\"tx\"})",
+          "expr": "max by (server) (appbase_infra_net_bytes_per_second{direction=\"tx\"})",
           "legendFormat": "{{server}}",
           "datasource": {
             "type": "prometheus",

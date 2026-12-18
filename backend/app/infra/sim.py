@@ -28,10 +28,10 @@ def enabled() -> bool:
     return os.getenv("REMOTE_SIM") == "1" and os.getenv("ENVIRONMENT", "").lower() != "production"
 
 
-ROOT = os.getenv("REMOTE_SIM_ROOT", "/tmp/marketsim-remote-sim")
+ROOT = os.getenv("REMOTE_SIM_ROOT", "/tmp/appbase-remote-sim")
 WRONG_PASSWORD = "wrong-password"          # the simulator refuses this password, so the "login failed" path can be tested
 SEED = {
-    "README.txt": "This is a simulated Linux server (Market Simulator test kit).\nFiles here live in a sandbox folder on the test machine.\n",
+    "README.txt": "This is a simulated Linux server (App Base test kit).\nFiles here live in a sandbox folder on the test machine.\n",
     "logs/app.log": "".join(f"2026-12-04 10:{i // 60:02d}:{i % 60:02d} INFO order {1000 + i} accepted\n" for i in range(400)),
     "data/orders.csv": "id,symbol,side,qty,price\n" + "".join(f"{i},IRO1FOLD0001,{'B' if i % 2 else 'S'},{100 + i},{12000 + i}\n" for i in range(1, 2001)),
     "scripts/healthcheck.sh": "#!/bin/sh\necho ok\n",
@@ -166,7 +166,7 @@ class SimTransport(LocalTransport):
 
     async def info(self) -> Dict[str, Any]:
         alg, fp = self._key()
-        return {"transport": "ssh", "server_version": "SSH-2.0-MarketSim_Simulator", "host_key": fp, "host_key_alg": alg}
+        return {"transport": "ssh", "server_version": "SSH-2.0-AppBase_Simulator", "host_key": fp, "host_key_alg": alg}
 
     async def open_shell(self, cols: int, rows: int):
         await self.connect()

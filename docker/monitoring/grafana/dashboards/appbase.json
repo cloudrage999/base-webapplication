@@ -1,8 +1,8 @@
 {
-  "uid": "marketsim-overview",
+  "uid": "appbase-overview",
   "title": "App Base - overview",
   "tags": [
-    "marketsim"
+    "appbase"
   ],
   "timezone": "browser",
   "schemaVersion": 39,
@@ -31,7 +31,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "marketsim_ws_users",
+          "expr": "appbase_ws_users",
           "legendFormat": "{{slot}}",
           "datasource": {
             "type": "prometheus",
@@ -64,7 +64,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "marketsim_ws_connections",
+          "expr": "appbase_ws_connections",
           "legendFormat": "{{slot}}",
           "datasource": {
             "type": "prometheus",
@@ -97,7 +97,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "marketsim_event_loop_lag_ms{stat=\"p99\"}",
+          "expr": "appbase_event_loop_lag_ms{stat=\"p99\"}",
           "legendFormat": "{{slot}}",
           "datasource": {
             "type": "prometheus",
@@ -229,7 +229,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (outcome) (rate(marketsim_login_total[5m])) * 60",
+          "expr": "sum by (outcome) (rate(appbase_login_total[5m])) * 60",
           "legendFormat": "{{outcome}}",
           "datasource": {
             "type": "prometheus",
@@ -483,7 +483,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "marketsim_container_health",
+          "expr": "appbase_container_health",
           "legendFormat": "{{container}}"
         }
       ]
@@ -511,7 +511,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "marketsim_container_restarts",
+          "expr": "appbase_container_restarts",
           "legendFormat": "{{container}}"
         }
       ]
@@ -539,7 +539,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by(event)(rate(marketsim_cache_total[1m]))",
+          "expr": "sum by(event)(rate(appbase_cache_total[1m]))",
           "legendFormat": "{{event}}"
         }
       ]
@@ -562,7 +562,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "marketsim_db_pool_checked_out",
+          "expr": "appbase_db_pool_checked_out",
           "legendFormat": "slot {{slot}}",
           "datasource": {
             "type": "prometheus",
@@ -595,7 +595,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(rate(marketsim_ws_dropped_messages_total[1m]))",
+          "expr": "sum(rate(appbase_ws_dropped_messages_total[1m]))",
           "legendFormat": "dropped",
           "datasource": {
             "type": "prometheus",

@@ -5,7 +5,7 @@ import pytest
 from security_utils import validate_password_strength, PasswordPolicyError
 
 COMMON = ["Password1!", "Password123!", "Qwerty123!x", "Admin@12345", "P@ssw0rd123", "Welcome123!", "Summer2024!", "Iloveyou1!x", "Abcdef123!",
-          "Passw0rd!!1", "Marketsim#1A", "Tehran2026!x", "123456Aa!!", "Aaaaaaaa1!A", "Xyzxyzxyz1!", "Letmein123!", "Changeme1!x", "1Qaz2wsx!A"]
+          "Passw0rd!!1", "Appbase#1A", "Tehran2026!x", "123456Aa!!", "Aaaaaaaa1!A", "Xyzxyzxyz1!", "Letmein123!", "Changeme1!x", "1Qaz2wsx!A"]
 GOOD = ["Fresh-Pass#2026x", "Tulip&Granite47", "r7!Kd9#vQm2z", "Blue-Harbor_58!"]
 
 

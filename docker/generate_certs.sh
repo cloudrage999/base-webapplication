@@ -10,8 +10,8 @@
 #
 # Examples:
 #   ./generate_certs.sh 172.17.38.50
-#   ./generate_certs.sh marketsim.internal.company.com
-#   ./generate_certs.sh 172.17.38.50 marketsim.internal.company.com localhost
+#   ./generate_certs.sh appbase.internal.company.com
+#   ./generate_certs.sh 172.17.38.50 appbase.internal.company.com localhost
 #
 # Produces (in ./certs/, created if missing):
 #   ca.key, ca.crt        -- the self-signed root CA (import ca.crt into
@@ -52,7 +52,7 @@ echo "==> Generating certs for: ${PRIMARY_HOST} ${EXTRA_SANS[*]:-} (+ localhost,
 openssl genrsa -out ca.key 4096 2>/dev/null
 openssl req -x509 -new -nodes -key ca.key -sha256 -days 3650 \
     -out ca.crt \
-    -subj "/C=XX/O=MarketSimulator/OU=Internal/CN=MarketSimulator Internal CA"
+    -subj "/C=XX/O=AppBase/OU=Internal/CN=AppBase Internal CA"
 
 # ---------------------------------------------------------------------------
 # 2. Server key + CSR
@@ -80,7 +80,7 @@ SAN_LIST=$(printf '%s\n' "${SAN_ENTRIES[@]}" | awk '!seen[$0]++' | paste -sd, -)
 echo "==> SAN list: ${SAN_LIST}"
 
 openssl req -new -key server.key -out server.csr \
-    -subj "/C=XX/O=MarketSimulator/OU=Internal/CN=${PRIMARY_HOST}"
+    -subj "/C=XX/O=AppBase/OU=Internal/CN=${PRIMARY_HOST}"
 
 # ---------------------------------------------------------------------------
 # 3. Sign the server cert with our CA, embedding the SAN list (this is the

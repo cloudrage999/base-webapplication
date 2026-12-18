@@ -9,7 +9,7 @@
 set -eu
 PGDATA="${PGDATA:-/var/lib/postgresql/data}"
 PRIMARY_HOST="${PRIMARY_HOST:-postgres}"; PRIMARY_PORT="${PRIMARY_PORT:-5432}"
-SLOT="${REPLICA_SLOT:-marketsim_standby}"
+SLOT="${REPLICA_SLOT:-appbase_standby}"
 PWFILE="${POSTGRES_PASSWORD_FILE:-/run/secrets/postgres_password}"
 log() { echo "$(date -Iseconds) standby: $*"; }
 

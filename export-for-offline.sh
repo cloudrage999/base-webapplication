@@ -17,7 +17,7 @@
 #   files/          "release files": compose, nginx.conf, monitoring configs, helper scripts, docs, schema.sql.
 #                   The importer overwrites these on every update (the old copies are kept for rollback).
 #   defaults/       files the importer installs only if the server has none (docker/resources.conf)
-#   seed/           (--with-data only) trading_db.dump + ENCRYPTION_KEY
+#   seed/           (--with-data only) app_db.dump + ENCRYPTION_KEY
 #   state/          (--with-state only) docker/certs and backend/.env
 #   import-on-offline.sh, manage.sh, release.env, images.required, SHA256SUMS
 #
@@ -53,7 +53,7 @@
 #   EXTRA_RELEASE_FILES="path ..."           more project-relative files/dirs that are release-managed
 #   ALLOW_UNSHIPPED=1                        only warn (do not fail) when compose reads a host path that is not shipped
 #   KEEP_PARTIAL=1                           keep the half-built bundle directory when the export fails
-#   MS_PGUSER / MS_PGDB                      postgres user / database for --with-data (postgres / trading_db)
+#   MS_PGUSER / MS_PGDB                      postgres user / database for --with-data (postgres / app_db)
 
 set -Eeuo pipefail
 
@@ -61,7 +61,7 @@ BUNDLE_FORMAT=2
 COMPOSE_FILE="${COMPOSE_FILE:-docker/docker-compose.yml}"
 FRONTEND_DIR="${FRONTEND_DIR:-frontend-src}"
 PGUSER_="${MS_PGUSER:-postgres}"
-PGDB_="${MS_PGDB:-trading_db}"
+PGDB_="${MS_PGDB:-app_db}"
 FULL_IMAGES=0; WITH_STATE=0; WITH_DATA=0; SKIP_BUILD=0; VERSION=""; OUT_BASE=""
 
 # Overwritten by the importer on every update (files or whole directories, relative to the project root).
@@ -136,7 +136,7 @@ if [ -z "$VERSION" ]; then
     fi
 fi
 [[ "$VERSION" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || die "version '$VERSION' is not a valid image tag (letters, digits, . _ -)"
-export APP_VERSION="$VERSION"      # compose interpolates image: marketsim-*:${APP_VERSION}
+export APP_VERSION="$VERSION"      # compose interpolates image: appbase-*:${APP_VERSION}
 
 OUT_NAME="offline-bundle_${VERSION}"
 OUT_DIR="$OUT_BASE/$OUT_NAME"
@@ -257,7 +257,7 @@ done < "$OUT_DIR/.tmp/app-images"
 # A build that "succeeded" can still hold an image without its Python packages (this once shipped an image with no asyncpg).
 # Prove every backend image can import what the app and the migration script need BEFORE it goes into a bundle.
 while read -r img; do
-    case "$img" in marketsim-backend:*)
+    case "$img" in appbase-backend:*)
         if docker run --rm --entrypoint python "$img" -c "import asyncpg, fastapi, uvicorn, redis, sqlalchemy, oracledb, confluent_kafka, kafka, cryptography, numpy, orjson, httpx, passlib, yaml, pydantic, prometheus_client" 2>"$OUT_DIR/.tmp/smoke.err"; then
             note "smoke test ok: $img can import its Python dependencies"
         else
@@ -372,11 +372,11 @@ if [ "$WITH_DATA" = 1 ]; then
     fi
     KEY="${key_secret:-$key_env}"
     [[ "$KEY" =~ ^[A-Za-z0-9_-]{43}=$ ]] || die "no valid ENCRYPTION_KEY (Fernet, 44 characters) found in $COMPOSE_DIR/.env or $COMPOSE_DIR/secrets/encryption_key"
-    dc exec -T postgres pg_dump -U "$PGUSER_" -Fc "$PGDB_" > "$OUT_DIR/seed/trading_db.dump"
-    [ -s "$OUT_DIR/seed/trading_db.dump" ] || die "pg_dump produced an empty file"
-    dc exec -T postgres pg_restore -l < "$OUT_DIR/seed/trading_db.dump" >/dev/null || die "the dump is not readable by pg_restore"
+    dc exec -T postgres pg_dump -U "$PGUSER_" -Fc "$PGDB_" > "$OUT_DIR/seed/app_db.dump"
+    [ -s "$OUT_DIR/seed/app_db.dump" ] || die "pg_dump produced an empty file"
+    dc exec -T postgres pg_restore -l < "$OUT_DIR/seed/app_db.dump" >/dev/null || die "the dump is not readable by pg_restore"
     ( umask 077; printf '%s' "$KEY" > "$OUT_DIR/seed/ENCRYPTION_KEY" )
-    note "seed/trading_db.dump ($(du -h "$OUT_DIR/seed/trading_db.dump" | cut -f1)), verified readable"
+    note "seed/app_db.dump ($(du -h "$OUT_DIR/seed/app_db.dump" | cut -f1)), verified readable"
     note "seed/ENCRYPTION_KEY (the data is useless without it)"
 else
     echo "==> [6/7] Database seed: not included (an update keeps the server's own data)"
@@ -430,5 +430,5 @@ echo
 echo "==> Done: $OUT_TGZ  ($(du -h "$OUT_TGZ" | cut -f1))"
 echo "    sha256: $(cut -d' ' -f1 "${OUT_TGZ}.sha256")   (also in ${OUT_NAME}.tar.gz.sha256 -- compare after the transfer: sha256sum -c)"
 [ "$SENSITIVE" = 1 ] && echo "    !! this bundle contains secrets (--with-state / --with-data): transfer and store it accordingly, delete it after the install."
-echo "    On the server:  tar xzf ${OUT_NAME}.tar.gz && cd ${OUT_NAME} && ./import-on-offline.sh --dir /opt/marketsim --host <server-ip>$([ "$WITH_DATA" = 1 ] && echo ' --seed')"
+echo "    On the server:  tar xzf ${OUT_NAME}.tar.gz && cd ${OUT_NAME} && ./import-on-offline.sh --dir /opt/appbase --host <server-ip>$([ "$WITH_DATA" = 1 ] && echo ' --seed')"
 echo "    (an update needs no flags: the importer finds the existing deployment by itself)"

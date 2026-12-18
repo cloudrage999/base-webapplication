@@ -17,7 +17,7 @@ import time
 
 from PIL import Image, ImageDraw, ImageFont
 
-DRIVE = os.path.join(os.getenv("REMOTE_SIM_ROOT", "/tmp/marketsim-remote-sim"), "rdp-drive")
+DRIVE = os.path.join(os.getenv("REMOTE_SIM_ROOT", "/tmp/appbase-remote-sim"), "rdp-drive")
 
 
 def enc(*a):
@@ -47,7 +47,7 @@ class Desktop:
         for y in range(0, H, 4):                                   # wallpaper gradient
             t = y / H
             d.rectangle([0, y, W, y + 4], fill=(int(10 + 20 * t), int(60 + 50 * t), int(140 + 60 * t)))
-        for i, (name, col) in enumerate((("This PC", (70, 140, 230)), ("Documents", (240, 190, 60)), ("Market Simulator", (150, 90, 230)), ("Recycle Bin", (180, 180, 190)))):
+        for i, (name, col) in enumerate((("This PC", (70, 140, 230)), ("Documents", (240, 190, 60)), ("App Base", (150, 90, 230)), ("Recycle Bin", (180, 180, 190)))):
             x, y = 24, 24 + i * 92
             d.rounded_rectangle([x + 10, y, x + 58, y + 44], 8, fill=col)
             d.text((x + 34, y + 60), name, font=F12, fill="white", anchor="mm")

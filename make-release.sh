@@ -3,14 +3,14 @@
 #
 #   ./make-release.sh [--version V] [--out DIR] [--lite] [--prereqs-source docker|ubuntu] [--skip-prereqs] [--with-data]
 #
-# Produces   <out>/marketsim-release_<V>.tar.gz   (+ .sha256)   -- the only artefact you have to carry to a server.
-# On ANY server, after `tar xzf` + `cd marketsim-release_<V>`, the same command does the right thing:
+# Produces   <out>/appbase-release_<V>.tar.gz   (+ .sha256)   -- the only artefact you have to carry to a server.
+# On ANY server, after `tar xzf` + `cd appbase-release_<V>`, the same command does the right thing:
 #
-#       ./install.sh --dir /opt/marketsim --host <ip-or-dns>
+#       ./install.sh --dir /opt/appbase --host <ip-or-dns>
 #
 #   1 raw Ubuntu 24.04, no Docker        -> installs Docker + Compose from the carried packages, then a FIRST install
 #   2 Docker + Compose already there     -> FIRST install
-#   3 Market Simulator already installed -> UPDATE (database, secrets, certificate, .env are kept; verified backup first)
+#   3 App Base already installed -> UPDATE (database, secrets, certificate, .env are kept; verified backup first)
 #   (the plan is printed first; `./install.sh --plan` only prints it)
 #
 # By default the package carries EVERYTHING (all images + the Docker packages), so it works for every case above and also when a
@@ -63,8 +63,8 @@ if [ "$LITE" = 1 ]; then
 else
     ./make-transfer-package.sh --version "$VERSION" --out "$STAGE" "${PASS[@]+"${PASS[@]}"}"
 fi
-FOLDER="$(ls -d "$STAGE"/marketsim-transfer_* | head -n1)"; [ -d "$FOLDER" ] || die "no transfer folder produced"
-NAME="marketsim-release_${VERSION}"
+FOLDER="$(ls -d "$STAGE"/appbase-transfer_* | head -n1)"; [ -d "$FOLDER" ] || die "no transfer folder produced"
+NAME="appbase-release_${VERSION}"
 mv "$FOLDER" "$STAGE/$NAME"
 cp -p release-install.sh "$STAGE/$NAME/install.sh"; chmod 755 "$STAGE/$NAME/install.sh"
 cat > "$STAGE/$NAME/RELEASE-INFO.txt" <<TXT
@@ -80,4 +80,4 @@ tar -C "$STAGE" -cf - "$NAME" | gzip -1 > "$OUT/$NAME.tar.gz"
 ( cd "$OUT" && sha256sum "$NAME.tar.gz" > "$NAME.tar.gz.sha256" )
 rm -rf "$STAGE"; trap - EXIT; [ -z "$SHIM" ] || rm -rf "$SHIM"
 echo; say "Done: $OUT/$NAME.tar.gz  ($(du -sh "$OUT/$NAME.tar.gz" | cut -f1))"
-echo "    On the server:  sha256sum -c $NAME.tar.gz.sha256 && tar xzf $NAME.tar.gz && cd $NAME && ./install.sh --dir /opt/marketsim --host <ip>"
+echo "    On the server:  sha256sum -c $NAME.tar.gz.sha256 && tar xzf $NAME.tar.gz && cd $NAME && ./install.sh --dir /opt/appbase --host <ip>"

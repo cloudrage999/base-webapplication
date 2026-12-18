@@ -19,7 +19,7 @@ import json, os, sys
 st, wd = sys.argv[1:3]
 S = json.load(open(st)) if os.path.exists(st) else {}
 S.setdefault("images", {}); S.setdefault("volumes", []); S["users"] = 3; S["admins"] = 1
-S["containers"] = {"c_postgres": {"name": "marketsim-postgres", "image_tag": "postgres:15-alpine", "image_id": "x", "health": "healthy",
+S["containers"] = {"c_postgres": {"name": "appbase-postgres", "image_tag": "postgres:15-alpine", "image_id": "x", "health": "healthy",
                    "labels": {"com.docker.compose.project.working_dir": wd, "com.docker.compose.service": "postgres"}}}
 json.dump(S, open(st, "w"))
 PY
@@ -41,10 +41,10 @@ ok "backend/.env created (not shipped), mode 600" "[ -f $S/backend/.env ] && [ \
 ok "resource sizing for THIS host written (managed block), resources.conf installed from defaults" "grep -q '^# BEGIN resourcectl' $E && grep -q '^BACKEND_MEM=' $E && [ -f $S/docker/resources.conf ]"
 ok "dev .env's 1gb Redis sizing did not travel (server has its own)" "! grep -q '^REDIS_MAXMEMORY=1gb' $E"
 ok "claims-auth script, monitoring configs, docs and manage.sh laid down" "[ -x $S/docker/nginx-akhq-claims-auth.sh ] && [ -f $S/docker/monitoring/prometheus/alerts.yml ] && [ -x $S/manage.sh ] && { [ ! -f $KIT/SERVER-SETUP.md ] || [ -f $S/docs/SERVER-SETUP.md ]; }"
-ok "backups/ traversable by the backup container, auto/ handed to uid 10001 via the backup image" "[ \"\$(stat -c %a $S/backups)\" = 711 ] && [ -d $S/backups/auto ] && grep -q 'run --rm --network none --user 0:0 .*marketsim-backup:v1.*10001:10001 /backups/auto' $FAKE_STATE.log"
+ok "backups/ traversable by the backup container, auto/ handed to uid 10001 via the backup image" "[ \"\$(stat -c %a $S/backups)\" = 711 ] && [ -d $S/backups/auto ] && grep -q 'run --rm --network none --user 0:0 .*appbase-backup:v1.*10001:10001 /backups/auto' $FAKE_STATE.log"
 ok "APP_VERSION=v1 in .env, .deployed-version, history.log" "grep -q '^APP_VERSION=v1\$' $E && [ \"\$(cat $S/.deployed-version)\" = v1 ] && grep -q '|v1|fresh|' $S/releases/history.log"
 ok "no backup on a fresh install; migration ran BEFORE the services were switched" "! grep -q pg_dump $FAKE_STATE.log && [ \"\$(lineno ' run --rm --no-deps')\" -lt \"\$(lineno 'remove-orphans')\" ]"
-ok "all 5 application images + third-party started from the real compose file" "python3 -I -c \"import json;c=json.load(open('$FAKE_STATE'))['containers'];t={v['image_tag'] for v in c.values()};import sys;sys.exit(0 if {'marketsim-backend:v1','marketsim-hubd:v1','marketsim-respd:v1','marketsim-backup:v1','marketsim-dockerhealth:v1'} <= t and len(c)>=19 else 1)\""
+ok "all 5 application images + third-party started from the real compose file" "python3 -I -c \"import json;c=json.load(open('$FAKE_STATE'))['containers'];t={v['image_tag'] for v in c.values()};import sys;sys.exit(0 if {'appbase-backend:v1','appbase-hubd:v1','appbase-respd:v1','appbase-backup:v1','appbase-dockerhealth:v1'} <= t and len(c)>=19 else 1)\""
 ok "no admin existed + no terminal -> nothing created, no default password anywhere, operator told to run manage.sh reset-admin" "! grep -q reset_admin_password.py $FAKE_STATE.log && ! grep -q 'admin123' $T/o.txt && grep -q 'manage.sh reset-admin' $T/o.txt"
 ok "tells the operator to back up the secrets" "grep -q 'secretsctl.sh backup' $T/o.txt"
 ok "import log written" "grep -q 'import of v1' $S/releases/import.log"
@@ -69,7 +69,7 @@ ok "migration used the NEW image" "grep ' run --rm --no-deps' $FAKE_STATE.log | 
 ok "nginx recreated (nginx.conf AND claims-auth script changed), prometheus recreated (prometheus.yml changed)" "[ \$(grep -c 'container nginx created' $FAKE_STATE.log) -gt $NGINX_CREATED_BEFORE ] && [ \$(grep -c 'container prometheus created' $FAKE_STATE.log) = 2 ]"
 ok "grafana, postgres, redis NOT recreated (nothing they use changed)" "[ \$(grep -c 'container grafana created' $FAKE_STATE.log) = 1 ] && [ \$(grep -c 'container postgres created' $FAKE_STATE.log) = 1 ] && [ \$(grep -c 'container redis created' $FAKE_STATE.log) = 1 ]"
 ok "previous release files saved for rollback, including claims-auth script and compose" "[ -f $S/releases/v1/files/docker/docker-compose.yml ] && [ -f $S/releases/v1/files/docker/nginx-akhq-claims-auth.sh ] && ! grep -q 'v2 change' $S/releases/v1/files/docker/nginx.conf"
-ok "v1 application images still present (rollback target)" "fake_images | tr ' ' '\\n' | grep -qx 'marketsim-respd:v1' && fake_images | tr ' ' '\\n' | grep -qx 'marketsim-backend:v1'"
+ok "v1 application images still present (rollback target)" "fake_images | tr ' ' '\\n' | grep -qx 'appbase-respd:v1' && fake_images | tr ' ' '\\n' | grep -qx 'appbase-backend:v1'"
 ok "no second question about the admin (one exists)" "! grep -q 'admin123' $T/o.txt"
 
 echo "== C. a --with-state bundle on an EXISTING server must not overwrite its files"
@@ -98,13 +98,13 @@ echo "== E. unhealthy release + automatic rollback (--yes)"
 exportv v4 || exit 1
 B="$(unb v4)"; ( cd "$B" && MS_HEALTH_TIMEOUT=4 FAKE_UNHEALTHY=v4 ./import-on-offline.sh --skip-space-check --yes ) > "$T/o.txt" 2>&1; rc=$?
 ok "exit non-zero" "[ $rc != 0 ]"
-ok "rolled back: APP_VERSION v2b, every application container runs v2b again" "grep -q '^APP_VERSION=v2b\$' $E && python3 -I -c \"import json,sys;c=json.load(open('$FAKE_STATE'))['containers'];sys.exit(0 if all(c[k]['image_tag'].endswith(':v2b') for k in c if c[k]['image_tag'].startswith('marketsim-')) else 1)\""
+ok "rolled back: APP_VERSION v2b, every application container runs v2b again" "grep -q '^APP_VERSION=v2b\$' $E && python3 -I -c \"import json,sys;c=json.load(open('$FAKE_STATE'))['containers'];sys.exit(0 if all(c[k]['image_tag'].endswith(':v2b') for k in c if c[k]['image_tag'].startswith('appbase-')) else 1)\""
 
 echo "== F. manage.sh"
 ok "down -v is refused and nothing is brought down" "! $S/manage.sh down -v >/dev/null 2>&1 && ! grep -q 'compose down' $FAKE_STATE.log"
 ok "rollback to a version whose images were never imported is refused" "! $S/manage.sh rollback nosuchversion >/dev/null 2>&1"
 $S/manage.sh prune --keep 0 --quiet >/dev/null 2>&1
-ok "prune keeps live (v2b) and previous (v4 after the rollback), for EVERY application image, and removes the rest" "i=\$(fake_images | tr ' ' '\\n'); echo \"\$i\" | grep -qx marketsim-hubd:v2b && echo \"\$i\" | grep -qx marketsim-respd:v4 && ! echo \"\$i\" | grep -qx marketsim-hubd:v1 && ! echo \"\$i\" | grep -qx marketsim-backend:v3 && echo \"\$i\" | grep -qx postgres:15-alpine"
+ok "prune keeps live (v2b) and previous (v4 after the rollback), for EVERY application image, and removes the rest" "i=\$(fake_images | tr ' ' '\\n'); echo \"\$i\" | grep -qx appbase-hubd:v2b && echo \"\$i\" | grep -qx appbase-respd:v4 && ! echo \"\$i\" | grep -qx appbase-hubd:v1 && ! echo \"\$i\" | grep -qx appbase-backend:v3 && echo \"\$i\" | grep -qx postgres:15-alpine"
 
 echo "== G. SEEDED fresh install (--with-data bundle): the data's key travels, the passwords do not"
 new_state "$T/sG.json"; devpg_running
@@ -130,21 +130,21 @@ python3 -I - "$FAKE_STATE" "$L/docker" <<'PY'
 import hashlib, json, sys
 st, wd = sys.argv[1:3]
 def iid(t): return "sha256:" + hashlib.sha256(t.encode()).hexdigest()
-img = "marketsim-backend:latest"
-S = {"images": {img: iid(img)}, "volumes": ["marketsim_postgres-data"], "users": 4, "admins": 1, "containers": {}}
-S["containers"]["c_backend_1"] = {"name": "marketsim-backend-1", "image_tag": img, "image_id": S["images"][img], "health": "healthy",
+img = "appbase-backend:latest"
+S = {"images": {img: iid(img)}, "volumes": ["appbase_postgres-data"], "users": 4, "admins": 1, "containers": {}}
+S["containers"]["c_backend_1"] = {"name": "appbase-backend-1", "image_tag": img, "image_id": S["images"][img], "health": "healthy",
     "labels": {"com.docker.compose.project.working_dir": wd, "com.docker.compose.service": "backend_1"}}
-S["containers"]["c_postgres"] = {"name": "marketsim-postgres", "image_tag": "postgres:15-alpine", "image_id": "x", "health": "healthy",
+S["containers"]["c_postgres"] = {"name": "appbase-postgres", "image_tag": "postgres:15-alpine", "image_id": "x", "health": "healthy",
     "labels": {"com.docker.compose.project.working_dir": wd, "com.docker.compose.service": "postgres"}}
 json.dump(S, open(st, "w"))
 PY
 exportv l1 --first-install || exit 1
 imp l1 --rotate-db-password --yes
-ok "exit 0 and installed into the EXISTING folder (found via container labels)" "[ $rc = 0 ] && grep -q '^APP_VERSION=l1\$' $L/docker/.env && [ ! -d $T/home/marketsim ]"
+ok "exit 0 and installed into the EXISTING folder (found via container labels)" "[ $rc = 0 ] && grep -q '^APP_VERSION=l1\$' $L/docker/.env && [ ! -d $T/home/appbase ]"
 [ "$rc" = 0 ] || sed 's/^/      | /' "$T/o.txt" | tail -n 25
 ok "CRLF removed from the old .env; its ENCRYPTION_KEY kept (stored credentials stay readable); no CR leaked into secrets/" "! grep -q \$'\\r' $L/docker/.env && grep -q '^ENCRYPTION_KEY=$DEV_KEY2\$' $L/docker/.env && [ \"\$(cat $L/docker/secrets/encryption_key)\" = '$DEV_KEY2' ] && ! grep -qa \$'\\r' $L/docker/secrets/*"
 ok "volume existed -> bootstrap kept the legacy db password so the data stays reachable, then the rotation replaced it" "grep -q \"ALTER USER postgres PASSWORD\" $FAKE_STATE.log && ! grep -q '^POSTGRES_PASSWORD=trading123' $L/docker/.env && grep -qE '^POSTGRES_PASSWORD=[0-9a-f]{64}\$' $L/docker/.env"
-ok "legacy image tagged so there is something to roll back to; previous-version recorded" "fake_images | tr ' ' '\\n' | grep -q '^marketsim-backend:legacy-' && grep -q '^legacy-' $L/.previous-version"
+ok "legacy image tagged so there is something to roll back to; previous-version recorded" "fake_images | tr ' ' '\\n' | grep -q '^appbase-backend:legacy-' && grep -q '^legacy-' $L/.previous-version"
 ok "old data: pre-update backup taken, no admin forced on an existing user table" "ls $L/backups/pre-l1_*.dump >/dev/null 2>&1 && ! grep -q reset_admin_password.py $FAKE_STATE.log"
 ok "existing server without a sizing block: resources.conf installed, sizing NOT applied silently, operator told how" "[ -f $L/docker/resources.conf ] && ! grep -q '^# BEGIN resourcectl' $L/docker/.env && grep -q 'no resource sizing block' $T/o.txt"
 
@@ -155,7 +155,7 @@ ok "corrupt bundle rejected by its checksums, nothing installed" "[ $rc != 0 ] &
 exportv r2 || exit 1; new_state "$T/sI2.json"
 imp r2 --dir "$T/srvI" --yes
 ok "app-only bundle on a server without third-party images -> asks for --full-images, changes nothing" "[ $rc != 0 ] && grep -q 'full-images' $T/o.txt && [ ! -f $T/srvI/docker/docker-compose.yml ]"
-new_state "$T/sI3.json"; python3 -I -c "import json;json.dump({'images':{},'volumes':['marketsim_postgres-data'],'containers':{},'users':3,'admins':1},open('$FAKE_STATE','w'))"
+new_state "$T/sI3.json"; python3 -I -c "import json;json.dump({'images':{},'volumes':['appbase_postgres-data'],'containers':{},'users':3,'admins':1},open('$FAKE_STATE','w'))"
 mkdir -p "$T/srvJ"; echo v9 > "$T/srvJ/.deployed-version"
 imp r1 --dir "$T/srvJ" --yes
 ok "existing data + missing docker/.env: refuses to invent a new ENCRYPTION_KEY" "[ $rc != 0 ] && grep -q 'ENCRYPTION_KEY' $T/o.txt && [ ! -f $T/srvJ/docker/.env ]"
@@ -184,7 +184,7 @@ ok "without the flag HUBD_URL stays empty (hubd is the default) and the importer
 ( cd "$T/srvJ/docker" && printf 'REDPANDA_SMP=3\n' >> .env )
 python3 -I - "$FAKE_STATE" <<'PY'
 import json, sys
-p = sys.argv[1]; S = json.load(open(p)); S["volumes"].append("marketsim_redpanda-data"); json.dump(S, open(p, "w"))
+p = sys.argv[1]; S = json.load(open(p)); S["volumes"].append("appbase_redpanda-data"); json.dump(S, open(p, "w"))
 PY
 ( cd "$T/srvJ/docker" && HOST_CPUS=2 NO_RECREATE=1 ./resourcectl.sh plan ) > "$T/o.txt" 2>&1
 ok "resourcectl keeps REDPANDA_SMP when Redpanda data exists (cannot shrink)" "grep -qx 'REDPANDA_SMP=3' $T/o.txt && grep -q 'keeping REDPANDA_SMP=3' $T/o.txt"

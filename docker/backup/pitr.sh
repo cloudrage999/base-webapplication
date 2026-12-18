@@ -16,7 +16,7 @@
 # This file is sourced by backup.sh (inside the backup container) and by drctl.sh (on the host, for restores): plain POSIX sh.
 # Every location and credential is an environment variable so the whole thing can be exercised on an ordinary machine (tests/test_pitr_drill.sh).
 
-PITR_SLOT="${PITR_SLOT:-marketsim_wal}"
+PITR_SLOT="${PITR_SLOT:-appbase_wal}"
 pitr_wal()  { echo "${BACKUP_WAL_DIR:-${OUT:-/backups/auto}/wal}"; }
 pitr_on()   { [ -f "$(pitr_wal)/.pitr" ]; }
 # A "chain" is one continuous WAL history. After a point-in-time restore the database continues on a NEW timeline, so the old WAL folder is set
@@ -29,7 +29,7 @@ pitr_new_chain() {
 }
 plog()      { echo "$(date -Iseconds) pitr: $*"; }
 pitr_pass() { echo "${PASS:-${BACKUP_PASSPHRASE_FILE:-/run/secrets/backup_passphrase}}"; }
-_psql()     { psql -h "${PGH:-postgres}" -p "${PGP:-5432}" -U "${PGU:-postgres}" -d "${PGD:-trading_db}" -v ON_ERROR_STOP=1 -Atqc "$1"; }
+_psql()     { psql -h "${PGH:-postgres}" -p "${PGP:-5432}" -U "${PGU:-postgres}" -d "${PGD:-app_db}" -v ON_ERROR_STOP=1 -Atqc "$1"; }
 
 # the slot is created from SQL (works on every version, no replication privilege dance) and is idempotent
 pitr_ensure_slot() {

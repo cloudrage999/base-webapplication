@@ -68,7 +68,7 @@ def test_every_service_rotates_logs_and_drops_privileges():
 
 def test_data_network_is_internal_and_data_stores_are_on_it_only():
     assert COMPOSE["networks"]["data"]["internal"] is True
-    for n in ("postgres", "redis", "redpanda"):
+    for n in ("postgres", "redis"):
         assert SVC[n]["networks"] == ["data"], n
 
 
@@ -99,18 +99,9 @@ def test_csp_allows_the_inline_theme_script_by_hash():
     assert NGINX.count(f"'{digest}'") == 2, f"nginx CSP (server + location = /) must contain '{digest}'"
 
 
-# ---- v3: AKHQ / secrets / respd / resources must stay wired together ----------------------------------------
+# ---- secrets / resources must stay wired together ----------------------------------------
 def _read(*p):
     return open(os.path.join(ROOT, *p), encoding="utf-8").read()
-
-
-def test_akhq_trusts_exactly_nginx_address():
-    import re
-    compose, akhq, ng = _read("docker", "docker-compose.yml"), _read("docker", "akhq", "application.yml"), _read("docker", "nginx.conf")
-    nginx_ip = re.search(r"ipv4_address: (10\.250\.77\.\d+)", compose[compose.index("  nginx:"):]).group(1)
-    akhq_ip = re.search(r"ipv4_address: (10\.250\.77\.\d+)", compose[compose.index("  akhq:"):]).group(1)
-    assert nginx_ip.replace(".", "\\\\.") in akhq or nginx_ip.replace(".", "\\.") in akhq
-    assert nginx_ip in akhq and f"allow {akhq_ip};" in ng and "deny  all;" in ng
 
 
 def test_every_compose_secret_is_managed_by_secretsctl():
@@ -128,15 +119,10 @@ def test_no_password_interpolated_into_service_environment():
         assert bad not in compose
 
 
-def test_respd_scraped_and_backends_point_at_it():
-    compose, prom = _read("docker", "docker-compose.yml"), _read("docker", "monitoring", "prometheus", "prometheus.yml")
-    assert "respd:9102" in prom and 'RESPD_ADDR: "respd:7070"' in compose
-
-
 def test_every_memory_and_cpu_limit_is_resource_managed_or_tiny():
     import re
     compose = _read("docker", "docker-compose.yml")
-    for svc in ("redpanda", "postgres", "redis", "backend_1", "nginx", "akhq", "respd", "prometheus", "grafana"):
+    for svc in ("postgres", "redis", "backend_1", "nginx", "prometheus", "grafana"):
         blk = compose[compose.index(f"\n  {svc}:"):]
         blk = blk[: blk.find("\n\n  ", 5)]
         assert re.search(r"mem_limit: \$\{", blk) and re.search(r"cpus: \$\{", blk), f"{svc} limits not driven by resourcectl"
@@ -155,18 +141,6 @@ def test_nginx_conf_has_no_http_level_keepalive_timeout():
     assert not hits, f"http-level keepalive_timeout at nginx.conf line(s) {hits}"
 
 
-
-
-def test_nginx_allows_large_bulk_send_bodies():
-    """/api/orders/send_bulk carries every order in one JSON body; the global 1m limit gave HTTP 413 at a few thousand orders."""
-    import pathlib, re
-    src = (pathlib.Path(__file__).resolve().parents[2] / "docker" / "nginx.conf").read_text()
-    m = re.search(r"location = /api/orders/send_bulk \{(.*?)\n    \}", src, re.S)
-    assert m, "no dedicated location for /api/orders/send_bulk"
-    size = re.search(r"client_max_body_size\s+(\d+)m", m.group(1))
-    assert size and int(size.group(1)) >= 100
-
-
 def test_grafana_edge_addresses_match_nginx_and_grafana():
     import yaml, pathlib
     d = pathlib.Path(__file__).resolve().parents[2] / "docker"
@@ -180,30 +154,3 @@ def test_grafana_edge_addresses_match_nginx_and_grafana():
     assert env["GF_AUTH_PROXY_WHITELIST"] == n
 
 
-
-
-
-
-def test_hubd_wiring_is_consistent():
-    import yaml, pathlib
-    d = pathlib.Path(__file__).resolve().parents[2] / "docker"
-    comp = yaml.safe_load((d / "docker-compose.yml").read_text())
-    hubd = comp["services"]["hubd"]
-    assert "hubd_token" in hubd["secrets"] and "hubd_token" in comp["secrets"]
-    assert hubd["environment"]["HUBD_TOKEN_FILE"] == "/run/secrets/hubd_token"
-    for n in ("backend_1", "backend_2", "backend_3", "backend_4"):
-        svc = comp["services"][n]
-        assert svc["environment"]["HUBD_TOKEN_FILE"] == "/run/secrets/hubd_token" and "hubd_token" in svc["secrets"], n
-    b1 = comp["services"]["backend_1"]
-    assert b1["environment"]["HUBD_TOKEN_FILE"] == "/run/secrets/hubd_token" and "hubd_token" in b1["secrets"]
-    assert b1["environment"]["HUBD_URL"].startswith("${HUBD_URL")        # off unless the operator sets it
-    assert "marketsim-network" in hubd["networks"]                       # must be able to reach the hubs
-    # hubd -> respd push: same network as respd, address wired, respd healthy first
-    respd = comp["services"]["respd"]
-    assert set(respd["networks"]) & set(hubd["networks"]), "hubd cannot reach respd"
-    assert hubd["environment"]["RESPD_ADDR"].endswith("respd:7070}")
-    assert "respd" in hubd["depends_on"]
-    assert respd["environment"]["RESPD_LISTEN"] == ":7070"
-    prom = (d / "monitoring" / "prometheus" / "prometheus.yml").read_text()
-    assert 'hubd:9300' in prom
-    assert (d.parent / "tools" / "hubd" / "Dockerfile").exists()

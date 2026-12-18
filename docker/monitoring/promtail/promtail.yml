@@ -1,4 +1,4 @@
-# Ships the marketsim containers' logs to Loki. Container names come from the read-only Docker API proxy (dockerproxy):
+# Ships the appbase containers' logs to Loki. Container names come from the read-only Docker API proxy (dockerproxy):
 # the raw Docker socket is never mounted here.
 server:
   http_listen_port: 9080
@@ -11,13 +11,13 @@ clients:
     batchwait: 1s
     batchsize: 1048576
 scrape_configs:
-  - job_name: marketsim
+  - job_name: appbase
     docker_sd_configs:
       - host: tcp://dockerproxy:2375
         refresh_interval: 15s
         filters:
           - name: label
-            values: ["com.docker.compose.project=marketsim"]
+            values: ["com.docker.compose.project=appbase"]
     relabel_configs:
       - source_labels: ['__meta_docker_container_name']
         regex: '/(.*)'
@@ -27,7 +27,7 @@ scrape_configs:
       - source_labels: ['__meta_docker_container_log_stream']
         target_label: stream
       - target_label: project
-        replacement: marketsim
+        replacement: appbase
     pipeline_stages:
       # Python tracebacks and Go panics stay one entry, not one entry per line
       - multiline:

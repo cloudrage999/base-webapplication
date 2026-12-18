@@ -7,7 +7,7 @@ def ok(c, m):
     global ok_all; ok_all &= bool(c); print(('PASS ' if c else 'FAIL ') + m)
 a = Api(); a.login(); c = a.call
 import glob, shutil                                   # start every run from fresh simulated servers
-for d in glob.glob(os.path.join(os.getenv('REMOTE_SIM_ROOT', '/tmp/marketsim-remote-sim'), '10.20.0.1[12]_*')): shutil.rmtree(d, ignore_errors=True)
+for d in glob.glob(os.path.join(os.getenv('REMOTE_SIM_ROOT', '/tmp/appbase-remote-sim'), '10.20.0.1[12]_*')): shutil.rmtree(d, ignore_errors=True)
 c('PUT', '/api/infra/settings', {'allow_terminal': True})
 for s in c('GET', '/api/infra/servers'):
     if s['name'].startswith('SIM '): c('DELETE', f"/api/infra/servers/{s['id']}")

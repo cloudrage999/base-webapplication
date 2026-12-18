@@ -44,7 +44,7 @@ def backup_age_seconds() -> float:
         return -1.0
 
 
-CERT_LEFT = Gauge("marketsim_tls_cert_seconds_left", "Seconds until the soonest TLS certificate expires (-1 = unknown)")
-BACKUP_AGE = Gauge("marketsim_backup_age_seconds", "Age of the newest backup file (-1 = unknown)")
+CERT_LEFT = Gauge("appbase_tls_cert_seconds_left", "Seconds until the soonest TLS certificate expires (-1 = unknown)")
+BACKUP_AGE = Gauge("appbase_backup_age_seconds", "Age of the newest backup file (-1 = unknown)")
 CERT_LEFT.set_function(cert_seconds_left)
 BACKUP_AGE.set_function(backup_age_seconds)

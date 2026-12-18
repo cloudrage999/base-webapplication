@@ -33,6 +33,6 @@ mkproject() {
     echo '<html>dist</html>' > "$P/frontend-src/dist/index.html"
     printf 'ENCRYPTION_KEY=%s\r\nPOSTGRES_PASSWORD=DEVPGSECRET\r\nREDIS_PASSWORD=DEVREDISSECRET\r\nAKHQ_CLAIMS_TOKEN=DEVAKHQSECRET123456\r\nGRAFANA_ADMIN_PASSWORD=DEVGRAFANASECRET\r\nHUBD_TOKEN=DEVHUBDSECRET\r\nREDIS_MAXMEMORY=1gb\r\n' "$DEV_KEY" > "$P/docker/.env"
     printf '%s\r' "$DEV_KEY" > "$P/docker/secrets/encryption_key"
-    printf '\xEF\xBB\xBF# Database\r\nDATABASE_URL=postgresql+asyncpg://postgres:DEVPGSECRET@postgres/trading_db\r\nENCRYPTION_KEY=%s\r\nJWT_SECRET=DEVJWTSECRET\r\nORACLE_INSTANT_CLIENT_DIR=/opt/oracle/instantclient\r\nREFDATA_SYNC_INTERVAL_SECONDS=300\r\n' "$DEV_KEY" > "$P/backend/.env"
+    printf '\xEF\xBB\xBF# Database\r\nDATABASE_URL=postgresql+asyncpg://postgres:DEVPGSECRET@postgres/app_db\r\nENCRYPTION_KEY=%s\r\nJWT_SECRET=DEVJWTSECRET\r\nORACLE_INSTANT_CLIENT_DIR=/opt/oracle/instantclient\r\nREFDATA_SYNC_INTERVAL_SECONDS=300\r\n' "$DEV_KEY" > "$P/backend/.env"
     echo DEVCERT > "$P/docker/certs/server.crt"; echo DEVKEYPEM-PRIVATE > "$P/docker/certs/server.key"
 }

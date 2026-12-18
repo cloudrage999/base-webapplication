@@ -14,8 +14,8 @@
 # 23.x, which would hand out the wrong package versions). The download therefore runs inside an ubuntu:$UBU
 # container, whose minimal base lets apt compute exactly which extra packages a bare 24.04 needs.
 # Needs on this machine: docker (daemon running) and internet. Output:
-#   marketsim-prereqs_ubuntu24.04_<arch>_<source>_<date>.tar.gz  (+ .sha256)
-# On the server:  tar xzf <that file> && cd marketsim-prereqs_* && sudo ./install-prereqs.sh
+#   appbase-prereqs_ubuntu24.04_<arch>_<source>_<date>.tar.gz  (+ .sha256)
+# On the server:  tar xzf <that file> && cd appbase-prereqs_* && sudo ./install-prereqs.sh
 
 set -Eeuo pipefail
 SOURCE=docker; OUT_BASE="$(pwd)"; USE_CONTAINER=1; PLATFORM="linux/amd64"; UBU=24.04
@@ -37,7 +37,7 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 [ -f "$HERE/prereqs-fetch-inner.sh" ] && [ -f "$HERE/install-prereqs.sh" ] || die "prereqs-fetch-inner.sh / install-prereqs.sh must sit next to this script"
 mkdir -p "$OUT_BASE"; OUT_BASE="$(cd "$OUT_BASE" && pwd)"
 case "$PLATFORM" in linux/amd64) ARCH=amd64 ;; linux/arm64) ARCH=arm64 ;; *) die "unsupported platform $PLATFORM" ;; esac
-NAME="marketsim-prereqs_ubuntu${UBU}_${ARCH}_${SOURCE}_$(date +%Y%m%d)"
+NAME="appbase-prereqs_ubuntu${UBU}_${ARCH}_${SOURCE}_$(date +%Y%m%d)"
 W="$OUT_BASE/$NAME"; [ -e "$W" ] && die "$W already exists"; mkdir -p "$W"
 trap 'rc=$?; [ $rc -ne 0 ] && { rm -rf "$W"; echo "!! failed -- partial output removed" >&2; }; exit $rc' EXIT
 

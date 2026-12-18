@@ -67,9 +67,9 @@ class Settings:
     # Database (bootstrap secret -- cannot move to the DB it connects to).
     # Password may come from POSTGRES_PASSWORD(_FILE) so it never sits in the URL / `docker inspect`.
     DATABASE_URL: str = inject_password(
-        os.getenv("DATABASE_URL", "postgresql+asyncpg://postgres@postgres:5432/trading_db"
+        os.getenv("DATABASE_URL", "postgresql+asyncpg://postgres@postgres:5432/app_db"
                   if read_secret("POSTGRES_PASSWORD") else
-                  "postgresql+asyncpg://postgres:trading123@postgres:5432/trading_db"),
+                  "postgresql+asyncpg://postgres:trading123@postgres:5432/app_db"),
         read_secret("POSTGRES_PASSWORD"))
 
     # Fallback only -- see app_config.get_config("REDIS_URL")

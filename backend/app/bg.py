@@ -14,8 +14,8 @@ from prometheus_client import Counter, Gauge
 
 logger = logging.getLogger(__name__)
 
-BG_UP = Gauge("marketsim_bg_task_up", "1 while the supervised background task is running", ["name"])
-BG_RESTARTS = Counter("marketsim_bg_task_restarts_total", "Times a supervised background task crashed and was restarted", ["name"])
+BG_UP = Gauge("appbase_bg_task_up", "1 while the supervised background task is running", ["name"])
+BG_RESTARTS = Counter("appbase_bg_task_restarts_total", "Times a supervised background task crashed and was restarted", ["name"])
 
 _tasks: Dict[str, "asyncio.Task"] = {}
 _strong: Set["asyncio.Task"] = set()

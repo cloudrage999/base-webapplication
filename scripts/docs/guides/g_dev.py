@@ -7,7 +7,7 @@ from .g_release import build_side, capacity
 def blocks():
     X = []; a = X.append
     a(h1('Purpose and map of this guide', 'هدف و نقشهٔ این راهنما'))
-    a(p('This guide is for developers who build, change, test and ship Market Simulator: what is in the repository, which technology does what and why it was chosen, how to run it locally, how the code is organised, how the release is built and what is still open. Operators should read the Installation guide instead; security reviewers the Security guide.',
+    a(p('This guide is for developers who build, change, test and ship App Base: what is in the repository, which technology does what and why it was chosen, how to run it locally, how the code is organised, how the release is built and what is still open. Operators should read the Installation guide instead; security reviewers the Security guide.',
         'این راهنما برای توسعه‌دهندگانی است که شبیه‌ساز بازار را می‌سازند، تغییر می‌دهند، آزمون می‌کنند و منتشر می‌کنند: مخزن چه دارد، هر فناوری چه کاری می‌کند و چرا انتخاب شده، چگونه محلی اجرا می‌شود، کد چگونه سازمان‌یافته است، انتشار چگونه ساخته می‌شود و چه چیزی هنوز باز است. اپراتورها باید راهنمای نصب و بازبینان امنیتی راهنمای امنیت را بخوانند.'))
     X.extend(ch(8, 15))   # architecture
     X.extend(capacity())

@@ -21,7 +21,7 @@ NOPDF = '--no-pdf' in ARGV
 Z = '‌'
 VERSION_FA = 'دسامبر ۲۰۲۶ \u2014 ورود چندمرحله‌ای، کیت آزمون و پوشش فارسی' if VERSION == '2026-12 Multi-factor sign-in, test kit and Persian coverage' else VERSION
 DATE_FA = '\u200e' + DATE.translate(str.maketrans('0123456789', '۰۱۲۳۴۵۶۷۸۹')) + '\u200e'
-BRAND = {'en': 'Market Simulator', 'fa': f'شبیه‌ساز بازار'.replace('‌', Z)}
+BRAND = {'en': 'App Base', 'fa': f'شبیه‌ساز بازار'.replace('‌', Z)}
 DOCS = [  # key, file stem, module, en title, fa title, en subtitle, fa subtitle
  ('install', '1_Installation_and_Deployment_Guide', g_install, 'Installation and Deployment Guide', 'راهنمای نصب و استقرار روی سرور',
   'Install, update and roll back on a server', 'نصب، به‌روزرسانی و بازگشت روی سرور'),

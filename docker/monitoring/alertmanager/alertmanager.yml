@@ -13,7 +13,7 @@ receivers:
   # - name: ops-webhook
   #   webhook_configs: [{ url: "http://internal-host:9000/alert" }]
   # - name: ops-mail
-  #   email_configs: [{ to: ops@example.local, from: marketsim@example.local, smarthost: "smtp.example.local:25", require_tls: false }]
+  #   email_configs: [{ to: ops@example.local, from: appbase@example.local, smarthost: "smtp.example.local:25", require_tls: false }]
 inhibit_rules:
   - source_matchers: [severity="critical"]
     target_matchers: [severity="warning"]

@@ -3,7 +3,7 @@ rem Brings this repository (.git and every file) up to date with the commits Cla
 rem Double-click it after Claude says an update is ready. Safe to run any time; with nothing delivered it only says so.
 setlocal
 cd /d "%~dp0"
-set "B=.sync\market-simulator-web.bundle"
+set "B=.sync\app-base.bundle"
 
 if not exist "%B%" (
   echo Nothing new to load: the repository is already up to date.
@@ -22,7 +22,7 @@ git log --oneline -3
 
 :cleanup
 rem one-time: files the earlier sync setup left next to this folder
-for %%F in ("..\market-simulator-web.bundle" "..\sync-repo.cmd" "..\sync-repo.ps1" "..\market-simulator-web.branch") do if exist %%F del /q %%F
+for %%F in ("..\app-base.bundle" "..\sync-repo.cmd" "..\sync-repo.ps1" "..\app-base.branch") do if exist %%F del /q %%F
 echo.
 for /f %%N in ('git status --porcelain ^| find /c /v ""') do echo Uncommitted changes: %%N
 echo.

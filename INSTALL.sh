@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# INSTALL.sh -- run on the OFFLINE Ubuntu 24.04 server, from the extracted/copied marketsim-transfer_* folder.
+# INSTALL.sh -- run on the OFFLINE Ubuntu 24.04 server, from the extracted/copied appbase-transfer_* folder.
 #
 #   ./INSTALL.sh [--dir DIR] [--host IP-or-NAME] [--seed] [--enable-hubd] [--tune] [--yes] [...importer options]
 #
@@ -19,12 +19,12 @@ LOGIN="${SUDO_USER:-$(id -un)}"
 SUDO=""; [ "$(id -u)" = 0 ] || SUDO="sudo"
 
 if ! { command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; }; then
-    PRE="$(ls marketsim-prereqs_*.tar.gz 2>/dev/null | head -n1 || true)"
-    [ -n "$PRE" ] || die "Docker / Compose are not installed and this package has no marketsim-prereqs_*.tar.gz (build it without --skip-prereqs)"
+    PRE="$(ls appbase-prereqs_*.tar.gz 2>/dev/null | head -n1 || true)"
+    [ -n "$PRE" ] || die "Docker / Compose are not installed and this package has no appbase-prereqs_*.tar.gz (build it without --skip-prereqs)"
     say "Docker is not installed: installing it from $PRE (no network needed)"
     [ -f "${PRE}.sha256" ] && sha256sum -c --quiet "${PRE}.sha256" 2>/dev/null || true
     rm -rf .prereqs && mkdir .prereqs && tar xzf "$PRE" -C .prereqs
-    $SUDO "$(echo .prereqs/marketsim-prereqs_*)/install-prereqs.sh" --user "$LOGIN"
+    $SUDO "$(echo .prereqs/appbase-prereqs_*)/install-prereqs.sh" --user "$LOGIN"
     rm -rf .prereqs
 else
     say "Docker + Compose already installed: $(docker --version)"

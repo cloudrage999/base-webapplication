@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# install-prereqs.sh -- run on the OFFLINE Ubuntu 24.04 server, from the extracted marketsim-prereqs_* folder:
+# install-prereqs.sh -- run on the OFFLINE Ubuntu 24.04 server, from the extracted appbase-prereqs_* folder:
 #
 #   sudo ./install-prereqs.sh [--user LOGIN] [--no-start] [--force]
 #
@@ -80,4 +80,4 @@ missing=""; for t in openssl sha256sum awk flock; do command -v "$t" >/dev/null 
 [ -z "$missing" ] || note "!! still missing tools the importer needs:$missing"
 echo
 [ -x "$HERE/preflight-check.sh" ] && note "check the rest of the server (disk, ports, clock, kernel settings):  $HERE/preflight-check.sh"
-say "Done. Next:  cd <offline-bundle folder> && ./import-on-offline.sh --dir /opt/marketsim --host <server-ip>"
+say "Done. Next:  cd <offline-bundle folder> && ./import-on-offline.sh --dir /opt/appbase --host <server-ip>"

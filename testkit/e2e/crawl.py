@@ -49,7 +49,7 @@ def main():
         seen_resp = []
         pg.on('response', lambda r: seen_resp.append((r.status, r.url)) if r.status >= 400 else None)
         for lang in langs:
-            pg.evaluate(f"localStorage.setItem('marketSimLang_v1', '{lang}')"); pg.reload(); pg.wait_for_timeout(2500)
+            pg.evaluate(f"localStorage.setItem('appBaseLang_v1', '{lang}')"); pg.reload(); pg.wait_for_timeout(2500)
             for tab in TABS:
                 if only and tab != only:
                     continue
@@ -106,7 +106,7 @@ def main():
                         record(f'{tab}/{t["id"]}')
                         explore(f'{path}/{t["id"]}', before | here, depth + 1)
                 explore(tab, set())
-        pg.evaluate("localStorage.setItem('marketSimLang_v1', 'en')")
+        pg.evaluate("localStorage.setItem('appBaseLang_v1', 'en')")
     json.dump(report, open(os.path.join(OUT, 'crawl.json'), 'w'), ensure_ascii=False, indent=1)
     screens = len(report)
     untr = sum(1 for r in report if r.get('untranslated'))

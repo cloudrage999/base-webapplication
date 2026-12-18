@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# export-native.sh -- run on the ONLINE machine. Builds ONE tarball that installs Market Simulator WITHOUT Docker on a raw,
+# export-native.sh -- run on the ONLINE machine. Builds ONE tarball that installs App Base WITHOUT Docker on a raw,
 # offline Ubuntu server: PostgreSQL, Redis, nginx, a Python venv with every wheel, the Go daemons (respd/hubd), systemd units.
 #
 #   ./export-native.sh --ubuntu 24.04            the SERVER's release: 22.04 | 23.04 | 23.10 | 24.04   (default 24.04)
@@ -10,8 +10,8 @@
 #
 # The packages and wheels must match the SERVER's Ubuntu (its Python: 22.04=3.10, 23.x=3.11, 24.04=3.12), not this machine's, so
 # the OS packages are downloaded inside an ubuntu:<release> container (needs Docker HERE, only here) and the wheels are chosen
-# for that Python. Output: marketsim-native_ubuntu<rel>_<arch>_<date>.tar.gz (+ .sha256).
-# On the server:  tar xzf <file> && cd marketsim-native_* && sudo ./install-native.sh --host <server-ip>
+# for that Python. Output: appbase-native_ubuntu<rel>_<arch>_<date>.tar.gz (+ .sha256).
+# On the server:  tar xzf <file> && cd appbase-native_* && sudo ./install-native.sh --host <server-ip>
 set -Eeuo pipefail
 UBU=24.04; OUT_BASE="$(pwd)"; SKIP_FE=0; NO_GO=0; INDEX="${PIP_INDEX_URL:-https://pypi.org/simple}"
 die()  { echo "!! $*" >&2; exit 1; }
@@ -32,7 +32,7 @@ case "$UBU" in 22.04) CODENAME=jammy; PYV=3.10 ;; 23.04) CODENAME=lunar; PYV=3.1
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; cd "$HERE"
 for f in install-native.sh prereqs-fetch-inner.sh backend/requirements.lock docker/fetch-wheels.py docker/nginx.conf docker/generate_certs.sh; do [ -f "$f" ] || die "missing $f (run from the project root)"; done
 mkdir -p "$OUT_BASE"; OUT_BASE="$(cd "$OUT_BASE" && pwd)"
-ARCH=amd64; NAME="marketsim-native_ubuntu${UBU}_${ARCH}_$(date +%Y%m%d)"
+ARCH=amd64; NAME="appbase-native_ubuntu${UBU}_${ARCH}_$(date +%Y%m%d)"
 W="$OUT_BASE/$NAME"; [ -e "$W" ] && die "$W already exists"; mkdir -p "$W"/{app,wheels,bin,conf}
 trap 'rc=$?; [ $rc -ne 0 ] && { rm -rf "$W"; echo "!! failed -- partial output removed" >&2; }; exit $rc' EXIT
 

@@ -19,9 +19,9 @@ bundle:         ## offline update bundle for the air-gapped server
 secrets:        ## create/verify docker/.env secrets
 	cd docker && ./bootstrap-secrets.sh && ./bootstrap-secrets.sh --check
 
-release:        ## ONE package for any server: build/marketsim-release_<version>.tar.gz (see make-release.sh)
+release:        ## ONE package for any server: build/appbase-release_<version>.tar.gz (see make-release.sh)
 	./make-release.sh
 
 clean:          ## remove generated artefacts (build/, bundles, transfer folders, caches); never touches data or secrets
-	rm -rf build offline-bundle_* marketsim-transfer_* marketsim-release_* performance .ruff_cache .pytest_cache
+	rm -rf build offline-bundle_* appbase-transfer_* appbase-release_* performance .ruff_cache .pytest_cache
 	find . -name __pycache__ -type d -prune -exec rm -rf {} + 2>/dev/null || true

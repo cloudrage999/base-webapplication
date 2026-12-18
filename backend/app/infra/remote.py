@@ -310,7 +310,7 @@ def guac_params(server: Dict[str, Any], protocol: str, info: Dict[str, Any], rec
              "security": server.get("rdp_security") or "any", "ignore-cert": "true" if server.get("rdp_ignore_cert", True) else "false",
              "resize-method": "display-update", "enable-wallpaper": "false", "enable-font-smoothing": "true", "enable-full-window-drag": "false",
              "enable-desktop-composition": "false", "enable-menu-animations": "false", "disable-audio": "true",
-             "enable-drive": "true", "drive-name": "Market Simulator", "drive-path": drive, "create-drive-path": "true",
+             "enable-drive": "true", "drive-name": "App Base", "drive-path": drive, "create-drive-path": "true",
              "disable-download": "true", "normalize-clipboard": "windows", "color-depth": "24"}
     else:
         p = {**common, "port": str(server.get("vnc_port") or 5900), "password": password, "color-depth": "24", "cursor": "local"}

@@ -8,7 +8,7 @@ def blocks():
     a = X.append
     # ------------------------------------------------------------------ 1
     a(h1('Getting started', 'شروع کار'))
-    a(p('Market Simulator is a web application for testing a trading system: it sends orders to an exchange hub (over MMTP), shows the responses, generates large order files, records and replays scenarios, and lets a team share what they build. This manual walks through every tab, using screenshots of the current release.',
+    a(p('App Base is a web application for testing a trading system: it sends orders to an exchange hub (over MMTP), shows the responses, generates large order files, records and replays scenarios, and lets a team share what they build. This manual walks through every tab, using screenshots of the current release.',
         'شبیه‌ساز بازار یک برنامهٔ وب برای آزمون یک سامانهٔ معاملاتی است: سفارش‌ها را به هاب بورس (روی MMTP) می‌فرستد، پاسخ‌ها را نشان می‌دهد، فایل‌های بزرگ سفارش تولید می‌کند، سناریوها را ضبط و بازپخش می‌کند و به تیم اجازه می‌دهد آنچه ساخته را به اشتراک بگذارد. این راهنما با تصاویر نسخهٔ فعلی همهٔ تب‌ها را مرور می‌کند.'))
     a(h2('Signing in', 'ورود'))
     a(img('login', 'The sign-in page. The scene behind the form is the Dashboard scene warming up in the background.', 'صفحهٔ ورود. صحنهٔ پشت فرم همان صحنهٔ داشبورد است که در پس‌زمینه گرم می‌شود.'))
@@ -235,13 +235,13 @@ def blocks():
     a(ul(['Each session opens as a tab next to Servers and keeps running while you look at another tab; the × on the tab closes it.',
           'Terminal: click inside to type; Ctrl+Shift+V pastes. The Files button in the terminal toolbar opens the files of the same server beside it, and files dropped on the terminal are uploaded into the folder that panel shows.',
           'Files: browse, upload by dragging files in (with progress, and a question before an existing file is replaced), download with a double-click, create folders, rename and delete. The largest upload is shown under the list (2 GB by default).',
-          'Desktop (Windows / VNC): the picture scales to the window; click it to type. The toolbar has Ctrl+Alt+Del, a clipboard panel (paste text to send it, copy what the server put on its clipboard), full screen and the frame rate. Files dropped on the desktop appear in the “Market Simulator” drive inside the Windows session; copying files out of it is blocked.',
+          'Desktop (Windows / VNC): the picture scales to the window; click it to type. The toolbar has Ctrl+Alt+Del, a clipboard panel (paste text to send it, copy what the server put on its clipboard), full screen and the frame rate. Files dropped on the desktop appear in the “App Base” drive inside the Windows session; copying files out of it is blocked.',
           'Shortcut letters of the application are not taken from a terminal or desktop that has the keyboard, so every key reaches the server.',
           'If a server card has an end date (“access until …”), the access stops by itself at that time. Every session, upload and download is written to the audit log.'],
          ['هر نشست به‌صورت یک تب کنار Servers باز می‌شود و هنگام دیدن تب دیگری هم ادامه دارد؛ × روی تب آن را می‌بندد.',
           'ترمینال: برای تایپ داخل آن کلیک کنید؛ Ctrl+Shift+V می‌چسباند. دکمهٔ Files در نوار ابزار ترمینال فایل‌های همان سرور را کنارش باز می‌کند و فایل‌هایی که روی ترمینال رها شوند در پوشه‌ای که آن پنل نشان می‌دهد بارگذاری می‌شوند.',
           'فایل‌ها: مرور، بارگذاری با کشیدن فایل‌ها (با نوار پیشرفت و پرسش پیش از جایگزینی فایل موجود)، دانلود با دوبار کلیک، ساخت پوشه، تغییر نام و حذف. بیشترین اندازهٔ بارگذاری زیر فهرست نشان داده می‌شود (پیش‌فرض ۲ گیگابایت).',
-          'دسکتاپ (Windows / VNC): تصویر به اندازهٔ پنجره درمی‌آید؛ برای تایپ روی آن کلیک کنید. نوار ابزار Ctrl+Alt+Del، پنل کلیپ‌بورد (متن را بچسبانید تا فرستاده شود، آنچه سرور در کلیپ‌بوردش گذاشته را کپی کنید)، تمام‌صفحه و نرخ فریم را دارد. فایل‌هایی که روی دسکتاپ رها شوند در درایو «Market Simulator» داخل نشست Windows ظاهر می‌شوند؛ کپی فایل از آن به بیرون مسدود است.',
+          'دسکتاپ (Windows / VNC): تصویر به اندازهٔ پنجره درمی‌آید؛ برای تایپ روی آن کلیک کنید. نوار ابزار Ctrl+Alt+Del، پنل کلیپ‌بورد (متن را بچسبانید تا فرستاده شود، آنچه سرور در کلیپ‌بوردش گذاشته را کپی کنید)، تمام‌صفحه و نرخ فریم را دارد. فایل‌هایی که روی دسکتاپ رها شوند در درایو «App Base» داخل نشست Windows ظاهر می‌شوند؛ کپی فایل از آن به بیرون مسدود است.',
           'حروف میان‌بر برنامه از ترمینال یا دسکتاپی که صفحه‌کلید را در اختیار دارد گرفته نمی‌شوند، پس هر کلیدی به سرور می‌رسد.',
           'اگر کارت سروری تاریخ پایان داشته باشد («دسترسی تا …»)، دسترسی در آن زمان خودبه‌خود قطع می‌شود. هر نشست، بارگذاری و دانلود در گزارش ممیزی ثبت می‌شود.']))
     a(img('ra_ssh', 'A terminal with the Files panel of the same server beside it.', 'یک ترمینال با پنل فایل‌های همان سرور در کنارش.'))

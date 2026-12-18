@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# preflight-check.sh -- is THIS machine ready to run the Market Simulator?  Run it on the (offline) server:
+# preflight-check.sh -- is THIS machine ready to run the App Base?  Run it on the (offline) server:
 #
 #   ./preflight-check.sh                 report only (changes nothing)
 #   sudo ./preflight-check.sh --fix      also apply the kernel settings below (and nothing else)
 #   ./preflight-check.sh --quiet         print problems only; exit code 0 = nothing blocking, 1 = blocking problem
-#   ./preflight-check.sh --dir /opt/marketsim   also check the free space where the deployment will live
+#   ./preflight-check.sh --dir /opt/appbase   also check the free space where the deployment will live
 #
 # It can run on a RAW Ubuntu 24.04 (before Docker exists): a missing Docker is reported as "install the prerequisites",
-# not as a crash. Everything it checks is read-only except --fix, which writes /etc/sysctl.d/99-marketsim.conf
+# not as a crash. Everything it checks is read-only except --fix, which writes /etc/sysctl.d/99-appbase.conf
 # (vm.overcommit_memory=1 for Redis, fs.aio-max-nr for Redpanda) and applies it.
 #
 # Result lines:  ok  = fine   WARN = works, but you should look   FAIL = the stack will not start / run correctly
@@ -41,7 +41,7 @@ swapon --noheadings 2>/dev/null | grep -q . && ok "swap present" || warn "no swa
 
 hdr "Docker"
 if ! command -v docker >/dev/null 2>&1; then
-    fail "docker is not installed -> run install-prereqs.sh from the marketsim-prereqs_* archive (sudo ./install-prereqs.sh --user <login>)"
+    fail "docker is not installed -> run install-prereqs.sh from the appbase-prereqs_* archive (sudo ./install-prereqs.sh --user <login>)"
 else
     ok "$(docker --version 2>/dev/null)"
     if docker compose version >/dev/null 2>&1; then ok "$(docker compose version 2>/dev/null)"
@@ -84,7 +84,7 @@ hdr "Network / ports"
 for port in 80 443; do
     if command -v ss >/dev/null 2>&1; then
         if ss -ltnH "sport = :$port" 2>/dev/null | grep -q .; then
-            if docker ps --format '{{.Names}} {{.Ports}}' 2>/dev/null | grep -q "marketsim-nginx.*:$port->"; then ok "port $port is held by marketsim-nginx (an existing deployment)"
+            if docker ps --format '{{.Names}} {{.Ports}}' 2>/dev/null | grep -q "appbase-nginx.*:$port->"; then ok "port $port is held by appbase-nginx (an existing deployment)"
             else fail "port $port is already in use by another program (nginx publishes 80/443)"; fi
         else ok "port $port is free"; fi
     fi
@@ -106,8 +106,8 @@ NEED_FIX=0
 if [ "$FIX" = 1 ] && [ "$NEED_FIX" = 1 ]; then
     if [ "$(id -u)" != 0 ]; then fail "--fix needs root: sudo $0 --fix"
     else
-        printf 'vm.overcommit_memory = 1\nfs.aio-max-nr = 1048576\n' > /etc/sysctl.d/99-marketsim.conf
-        sysctl --system >/dev/null 2>&1 && ok "applied and persisted in /etc/sysctl.d/99-marketsim.conf" || warn "wrote /etc/sysctl.d/99-marketsim.conf but 'sysctl --system' reported a problem"
+        printf 'vm.overcommit_memory = 1\nfs.aio-max-nr = 1048576\n' > /etc/sysctl.d/99-appbase.conf
+        sysctl --system >/dev/null 2>&1 && ok "applied and persisted in /etc/sysctl.d/99-appbase.conf" || warn "wrote /etc/sysctl.d/99-appbase.conf but 'sysctl --system' reported a problem"
     fi
 elif [ "$NEED_FIX" = 1 ]; then
     [ "$QUIET" = 1 ] || echo "        -> fix:  sudo $0 --fix"

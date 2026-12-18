@@ -16,10 +16,10 @@ x --version t1; rc=$?
 ok "exit 0" "[ $rc = 0 ]"; B="$P/offline-bundle_t1.tar.gz"
 ok "tarball + .sha256 produced, scratch dir removed" "[ -f $B ] && [ -f $B.sha256 ] && [ ! -d $P/offline-bundle_t1 ] && (cd $P && sha256sum -c --quiet offline-bundle_t1.tar.gz.sha256)"
 unpack "$B"; U="$T/u/offline-bundle_t1"
-ok "ships the 6 application images, no third-party tar" "[ \$(ls $U/images | wc -l) = 6 ] && ls $U/images | grep -q marketsim-backend_t1.tar && ls $U/images | grep -q marketsim-hubd_t1.tar && ls $U/images | grep -q marketsim-respd_t1.tar && ls $U/images | grep -q marketsim-backup_t1.tar && ls $U/images | grep -q marketsim-genworker_t1.tar && ls $U/images | grep -q marketsim-dockerhealth_t1.tar"
-ok "images.required lists app images (version-tagged) AND third-party pins" "grep -qx 'marketsim-backend:t1' $U/images.required && grep -qx 'postgres:15-alpine' $U/images.required && grep -q 'redpanda:v22.3.25' $U/images.required && grep -q 'grafana/grafana' $U/images.required"
+ok "ships the 6 application images, no third-party tar" "[ \$(ls $U/images | wc -l) = 6 ] && ls $U/images | grep -q appbase-backend_t1.tar && ls $U/images | grep -q appbase-hubd_t1.tar && ls $U/images | grep -q appbase-respd_t1.tar && ls $U/images | grep -q appbase-backup_t1.tar && ls $U/images | grep -q appbase-genworker_t1.tar && ls $U/images | grep -q appbase-dockerhealth_t1.tar"
+ok "images.required lists app images (version-tagged) AND third-party pins" "grep -qx 'appbase-backend:t1' $U/images.required && grep -qx 'postgres:15-alpine' $U/images.required && grep -q 'redpanda:v22.3.25' $U/images.required && grep -q 'grafana/grafana' $U/images.required"
 ok "nginx-akhq-claims-auth.sh shipped (nginx bind-mounts it) and executable" "[ -x $U/files/docker/nginx-akhq-claims-auth.sh ]"
-ok "compose, nginx.conf, akhq, monitoring configs, helper scripts, schema shipped" "for f in docker/docker-compose.yml docker/nginx.conf docker/akhq/application.yml docker/monitoring/prometheus/prometheus.yml docker/monitoring/prometheus/alerts.yml docker/monitoring/grafana/dashboards/marketsim.json docker/bootstrap-secrets.sh docker/secretsctl.sh docker/resourcectl.sh docker/rotate-db-password.sh docker/generate_certs.sh backend/schema.sql; do [ -f $U/files/\$f ] || { echo missing \$f; exit 1; }; done"
+ok "compose, nginx.conf, akhq, monitoring configs, helper scripts, schema shipped" "for f in docker/docker-compose.yml docker/nginx.conf docker/akhq/application.yml docker/monitoring/prometheus/prometheus.yml docker/monitoring/prometheus/alerts.yml docker/monitoring/grafana/dashboards/appbase.json docker/bootstrap-secrets.sh docker/secretsctl.sh docker/resourcectl.sh docker/rotate-db-password.sh docker/generate_certs.sh backend/schema.sql; do [ -f $U/files/\$f ] || { echo missing \$f; exit 1; }; done"
 ok "hot-standby entrypoint shipped (the replica profile bind-mounts it)" "[ -f $U/files/docker/replica/standby-entrypoint.sh ]"
 ok "the six guide PDFs are shipped per language, the .docx sources are not" "[ \$(ls $U/files/docs/en/*_EN.pdf | wc -l) = 6 ] && [ \$(ls $U/files/docs/fa/*_FA.pdf | wc -l) = 6 ] && [ -z \"\$(find $U -name '*.docx')\" ]"
 ok "resources.conf shipped as a DEFAULT (installed only if missing), not as a release file" "[ -f $U/defaults/docker/resources.conf ] && [ ! -f $U/files/docker/resources.conf ]"
@@ -62,7 +62,7 @@ import json, sys
 st, wd = sys.argv[1:3]
 S = json.load(open(st)) if __import__("os").path.exists(st) else {}
 S.setdefault("images", {}); S.setdefault("volumes", []); S["users"] = 3; S["admins"] = 1
-S["containers"] = {"c_postgres": {"name": "marketsim-postgres", "image_tag": "postgres:15-alpine", "image_id": "x", "health": "healthy",
+S["containers"] = {"c_postgres": {"name": "appbase-postgres", "image_tag": "postgres:15-alpine", "image_id": "x", "health": "healthy",
                    "labels": {"com.docker.compose.project.working_dir": wd, "com.docker.compose.service": "postgres"}}}
 json.dump(S, open(st, "w"))
 PY
@@ -72,7 +72,7 @@ ok "refused when docker/.env and the rendered secret disagree about ENCRYPTION_K
 printf '%s\r' "$DEV_KEY" > "$P/docker/secrets/encryption_key"
 x --with-data --version t4; rc=$?; B4="$P/offline-bundle_t4.tar.gz"; unpack "$B4"; U4="$T/u/offline-bundle_t4"
 ok "exit 0" "[ $rc = 0 ]"
-ok "seed/trading_db.dump present" "[ -s $U4/seed/trading_db.dump ]"
+ok "seed/app_db.dump present" "[ -s $U4/seed/app_db.dump ]"
 ok "seed/ENCRYPTION_KEY is exactly the key (no CR/LF), file mode 600, bundle mode 600" "[ \"\$(cat $U4/seed/ENCRYPTION_KEY)\" = '$DEV_KEY' ] && [ \"\$(stat -c %a $U4/seed/ENCRYPTION_KEY)\" = 600 ] && [ \"\$(stat -c %a $B4)\" = 600 ]"
 ok "only the encryption key travels: no passwords/tokens, no certs" "! grep -rIlE 'DEVPGSECRET|DEVREDISSECRET|DEVAKHQSECRET|DEVGRAFANASECRET|DEVHUBDSECRET' $U4 >/dev/null 2>&1 && [ ! -e $U4/state ]"
 

@@ -154,11 +154,11 @@ if args[:1] == ["compose"]:
             if s == "spool-init": health = os.environ.get("FAKE_ONESHOT_STATE", "exited")      # one-shot job: finishes, state 'exited'
             if s == "guacd" and os.environ.get("FAKE_GUACD_STATE"): health = os.environ["FAKE_GUACD_STATE"]
             if os.environ.get("FAKE_UNHEALTHY") and tag.endswith(":" + os.environ["FAKE_UNHEALTHY"]) and s.startswith("backend"): health = "unhealthy"
-            S["containers"][cid] = {"name": svcs[s].get("container_name", "marketsim-" + s.replace("_", "-") + "-1"), "image_tag": tag,
+            S["containers"][cid] = {"name": svcs[s].get("container_name", "appbase-" + s.replace("_", "-") + "-1"), "image_tag": tag,
                                     "image_id": S["images"][tag], "health": health,
                                     "exit": int(os.environ.get("FAKE_ONESHOT_EXIT", "0")) if s == "spool-init" else 0,
                                     "labels": {"com.docker.compose.project.working_dir": cwd, "com.docker.compose.service": s}}
-            if s == "postgres" and "marketsim_postgres-data" not in S["volumes"]: S["volumes"].append("marketsim_postgres-data")
+            if s == "postgres" and "appbase_postgres-data" not in S["volumes"]: S["volumes"].append("appbase_postgres-data")
             open(ST + ".log", "a").write(f"   (container {s} created from {tag})\n")
         save(); sys.exit(0)
     if sub == "run":

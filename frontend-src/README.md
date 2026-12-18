@@ -1,6 +1,6 @@
-# Market Simulator — Frontend (React / TypeScript rewrite)
+# App Base — Frontend (React / TypeScript rewrite)
 
-Modernized frontend for Market Simulator Web. Replaces the vanilla-JS
+Modernized frontend for App Base Web. Replaces the vanilla-JS
 `frontend/` folder with React 18 + TypeScript + Vite + Tailwind CSS +
 shadcn-style Radix primitives + TanStack Query + Zustand + Motion +
 Lucide icons. Talks to the **same, unmodified** FastAPI backend over the

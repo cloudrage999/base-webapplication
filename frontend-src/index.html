@@ -3,13 +3,13 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Market Simulator</title>
+    <title>App Base</title>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="color-scheme" content="light dark" />
     <script>
       // Apply the saved theme before first paint (no light flash on dark).
       try {
-        var p = JSON.parse(localStorage.getItem('marketSimTheme_v1') || '{}');
+        var p = JSON.parse(localStorage.getItem('appBaseTheme_v1') || '{}');
         var dark = p.theme === 'dark' || (p.theme !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches);
         if (p.v2 && typeof p.dark === 'boolean') dark = p.dark;   // the resolved mode saved by src/store/theme.ts (themes have both modes)
         var c = document.documentElement.classList;

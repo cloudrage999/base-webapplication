@@ -35,7 +35,7 @@ type inspect struct {
 
 var (
 	host   = env("DOCKER_HOST", "http://dockerproxy:2375")
-	prefix = env("NAME_PREFIX", "marketsim-")
+	prefix = env("NAME_PREFIX", "appbase-")
 	client = &http.Client{Timeout: 5 * time.Second}
 )
 
@@ -81,12 +81,12 @@ func metrics(w http.ResponseWriter, _ *http.Request) {
 	var list []container
 	if err := get("/containers/json?all=1", &list); err != nil {
 		w.WriteHeader(502)
-		fmt.Fprintf(w, "# docker api error: %v\nmarketsim_dockerhealth_up 0\n", err)
+		fmt.Fprintf(w, "# docker api error: %v\nappbase_dockerhealth_up 0\n", err)
 		return
 	}
 	sort.Slice(list, func(i, j int) bool { return list[i].Names[0] < list[j].Names[0] })
 	var b strings.Builder
-	b.WriteString("marketsim_dockerhealth_up 1\n")
+	b.WriteString("appbase_dockerhealth_up 1\n")
 	for _, c := range list {
 		name := strings.TrimPrefix(c.Names[0], "/")
 		if !strings.HasPrefix(name, prefix) {
@@ -110,22 +110,22 @@ func metrics(w http.ResponseWriter, _ *http.Request) {
 		if done { // a finished one-shot is OK: up/healthy, plus an explicit marker so dashboards can show "completed"
 			up, hc = 1, 2
 		}
-		fmt.Fprintf(&b, "marketsim_container_up%s %d\n", l, up)
-		fmt.Fprintf(&b, "marketsim_container_health%s %d\n", l, hc)
+		fmt.Fprintf(&b, "appbase_container_up%s %d\n", l, up)
+		fmt.Fprintf(&b, "appbase_container_health%s %d\n", l, hc)
 		completed := 0
 		if done {
 			completed = 1
 		}
-		fmt.Fprintf(&b, "marketsim_container_completed%s %d\n", l, completed)
-		fmt.Fprintf(&b, "marketsim_container_restarts%s %d\n", l, in.RestartCount)
+		fmt.Fprintf(&b, "appbase_container_completed%s %d\n", l, completed)
+		fmt.Fprintf(&b, "appbase_container_restarts%s %d\n", l, in.RestartCount)
 		oom := 0
 		if in.State.OOMKilled {
 			oom = 1
 		}
-		fmt.Fprintf(&b, "marketsim_container_oom_killed%s %d\n", l, oom)
-		fmt.Fprintf(&b, "marketsim_container_exit_code%s %d\n", l, in.State.ExitCode)
+		fmt.Fprintf(&b, "appbase_container_oom_killed%s %d\n", l, oom)
+		fmt.Fprintf(&b, "appbase_container_exit_code%s %d\n", l, in.State.ExitCode)
 		if t, err := time.Parse(time.RFC3339Nano, in.State.StartedAt); err == nil && in.State.Running {
-			fmt.Fprintf(&b, "marketsim_container_uptime_seconds%s %.0f\n", l, time.Since(t).Seconds())
+			fmt.Fprintf(&b, "appbase_container_uptime_seconds%s %.0f\n", l, time.Since(t).Seconds())
 		}
 	}
 	healMetrics(&b)
@@ -216,7 +216,7 @@ func healLoop(every time.Duration) {
 			if err := get("/containers/"+c.ID+"/json", &in); err != nil || in.State.Health == nil {
 				continue
 			}
-			eligible := in.State.Running && in.HostConfig.RestartPolicy.Name != "no" && name != "marketsim-dockerproxy"
+			eligible := in.State.Running && in.HostConfig.RestartPolicy.Name != "no" && name != "appbase-dockerproxy"
 			if heal.decide(name, in.State.Health.Status, eligible, time.Now()) {
 				log.Printf("heal: %s unhealthy for %s -> restarting", name, heal.after)
 				if err := post("/containers/" + c.ID + "/restart?t=20"); err != nil {
@@ -254,7 +254,7 @@ func healMetrics(b *strings.Builder) {
 		if heal.gaveUp[n] {
 			g = 1
 		}
-		fmt.Fprintf(b, "marketsim_heal_restarts_total{container=%q} %d\nmarketsim_heal_restart_failures_total{container=%q} %d\nmarketsim_heal_gave_up{container=%q} %d\n", n, heal.total[n], n, heal.failed[n], n, g)
+		fmt.Fprintf(b, "appbase_heal_restarts_total{container=%q} %d\nappbase_heal_restart_failures_total{container=%q} %d\nappbase_heal_gave_up{container=%q} %d\n", n, heal.total[n], n, heal.failed[n], n, g)
 	}
 }
 

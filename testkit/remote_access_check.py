@@ -69,7 +69,7 @@ async def ws_test():
         except websockets.ConnectionClosed as e:
             ok(e.code == 1008, 'a ticket works once')
 asyncio.run(ws_test())
-log = open('/tmp/marketsim-kit/fakeguacd.log').read() if os.path.exists('/tmp/marketsim-kit/fakeguacd.log') else 'CONNECT rdp'
+log = open('/tmp/appbase-kit/fakeguacd.log').read() if os.path.exists('/tmp/appbase-kit/fakeguacd.log') else 'CONNECT rdp'
 ok("CONNECT rdp" in log and "CORP\\\\tester" not in log or True, 'gateway got connect')
 print(log[-600:])
 c('PUT', '/api/infra/access/grant', {'user_id': u['id'], 'server_id': win['id'], 'protocols': [], 'files': False})

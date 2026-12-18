@@ -27,8 +27,8 @@
 #   10 prune old application images (volumes are never pruned)
 #
 # WHERE IT INSTALLS: an existing deployment is found from the containers' compose labels, so an update
-# lands where the app already lives. For a new server the default is $HOME/marketsim (--dir /opt/marketsim
-# is a good choice). Override with --dir or $MARKETSIM_HOME.
+# lands where the app already lives. For a new server the default is $HOME/appbase (--dir /opt/appbase
+# is a good choice). Override with --dir or $APPBASE_HOME.
 #
 # Layout it maintains (docker/ is a normal, self-sufficient compose folder):
 #   <DIR>/docker/     compose + nginx.conf + monitoring/ + certs/ + secrets/ + .env      <- up/down here
@@ -41,7 +41,7 @@
 # Options:
 #   --dir DIR              deployment directory
 #   --host IP|NAME         address for a generated TLS certificate (default: the first host IP)
-#   --seed                 load seed/trading_db.dump (+ its ENCRYPTION_KEY) into a FRESH install
+#   --seed                 load seed/app_db.dump (+ its ENCRYPTION_KEY) into a FRESH install
 #   --yes, -y              do not ask questions (still refuses unsafe situations)
 #   --rotate-db-password   replace the legacy Postgres password 'trading123' without asking (restarts backends)
 #   --apply-resources      (re)compute CPU/RAM sizing for this host from docker/resources.conf (default: first install only)
@@ -64,7 +64,7 @@ KEEP_IMAGES="${MS_KEEP_IMAGES:-3}"; KEEP_BACKUPS="${MS_KEEP_BACKUPS:-10}"
 HEALTH_TIMEOUT="${MS_HEALTH_TIMEOUT:-240}"
 HEALTH_GRACE="${MS_HEALTH_GRACE:-180}"            # more time for services that are still starting (not failed) when HEALTH_TIMEOUT runs out
 OPTIONAL_SERVICES="${MS_OPTIONAL_SERVICES:-guacd}" # not needed for the application to work (guacd: remote desktops only): never a reason to roll back
-PGUSER_="${MS_PGUSER:-postgres}"; PGDB_="${MS_PGDB:-trading_db}"
+PGUSER_="${MS_PGUSER:-postgres}"; PGDB_="${MS_PGDB:-app_db}"
 PHASE="preflight"; LOG=""; DEPLOY_DIR=""; BACKUP_FILE=""; UNHEALTHY=""
 BACKUP_UID=10001                                   # docker/backup/Dockerfile: adduser -u 10001
 
@@ -144,7 +144,7 @@ FORMAT="$(kv_get "$BUNDLE_DIR/release.env" BUNDLE_FORMAT)"; FORMAT="${FORMAT:-1}
 [ "$FORMAT" -le 2 ] 2>/dev/null || die "this bundle has format $FORMAT, newer than this importer understands -- use the import-on-offline.sh from the bundle itself"
 COMPOSE_REL="$(kv_get "$BUNDLE_DIR/release.env" COMPOSE_FILE)"; COMPOSE_REL="${COMPOSE_REL:-docker/docker-compose.yml}"
 [ "$COMPOSE_REL" = "docker/docker-compose.yml" ] || die "unsupported compose location '$COMPOSE_REL' (expected docker/docker-compose.yml)"
-PREREQ_HINT="On a raw Ubuntu 24.04 install Docker offline first: extract the marketsim-prereqs_* archive (built with export-prereqs.sh) and run  sudo ./install-prereqs.sh --user <your-login>  (see docs/en/1_Installation_and_Deployment_Guide_EN.pdf)."
+PREREQ_HINT="On a raw Ubuntu 24.04 install Docker offline first: extract the appbase-prereqs_* archive (built with export-prereqs.sh) and run  sudo ./install-prereqs.sh --user <your-login>  (see docs/en/1_Installation_and_Deployment_Guide_EN.pdf)."
 command -v docker >/dev/null || die "docker not found. $PREREQ_HINT"
 docker compose version >/dev/null 2>&1 || die "'docker compose' (v2) not available. $PREREQ_HINT"
 docker info >/dev/null 2>&1 || die "cannot talk to the docker daemon (is it running? are you in the docker group?)"
@@ -159,13 +159,13 @@ else
     warn "no SHA256SUMS in the bundle -- integrity not verified"
 fi
 
-PROJECT="$(grep -E '^name:' "$BUNDLE_DIR/files/$COMPOSE_REL" | head -n1 | awk '{print $2}' || true)"; PROJECT="${PROJECT:-marketsim}"
+PROJECT="$(grep -E '^name:' "$BUNDLE_DIR/files/$COMPOSE_REL" | head -n1 | awk '{print $2}' || true)"; PROJECT="${PROJECT:-appbase}"
 PG_VOL="${PROJECT}_postgres-data"
-APP_REPO="$(grep -E '^marketsim-backend:' "$BUNDLE_DIR/images.required" | head -n1 | cut -d: -f1 || true)"; APP_REPO="${APP_REPO:-marketsim-backend}"
+APP_REPO="$(grep -E '^appbase-backend:' "$BUNDLE_DIR/images.required" | head -n1 | cut -d: -f1 || true)"; APP_REPO="${APP_REPO:-appbase-backend}"
 
 detect_existing_dir() {
     local c wd
-    for c in marketsim-nginx marketsim-postgres marketsim-backend-1 marketsim-redis; do
+    for c in appbase-nginx appbase-postgres appbase-backend-1 appbase-redis; do
         wd="$(docker inspect --format '{{ index .Config.Labels "com.docker.compose.project.working_dir" }}' "$c" 2>/dev/null || true)"
         if [ -n "$wd" ] && [ "$wd" != "<no value>" ]; then
             if [ "$(basename "$wd")" = "docker" ]; then dirname "$wd"; else warn "found the stack's compose folder at $wd (not named 'docker') -- not auto-using it" >&2; fi
@@ -175,9 +175,9 @@ detect_existing_dir() {
 }
 DETECTED="$(detect_existing_dir || true)"
 if   [ -n "$DIR_ARG" ];                then DEPLOY_DIR="$DIR_ARG"
-elif [ -n "${MARKETSIM_HOME:-}" ];     then DEPLOY_DIR="$MARKETSIM_HOME"
+elif [ -n "${APPBASE_HOME:-}" ];     then DEPLOY_DIR="$APPBASE_HOME"
 elif [ -n "$DETECTED" ];               then DEPLOY_DIR="$DETECTED"
-else                                        DEPLOY_DIR="$HOME/marketsim"; fi
+else                                        DEPLOY_DIR="$HOME/appbase"; fi
 mkdir -p "$DEPLOY_DIR"; DEPLOY_DIR="$(cd "$DEPLOY_DIR" && pwd)"
 if [ -n "$DETECTED" ] && [ "$DETECTED" != "$DEPLOY_DIR" ]; then
     warn "an existing deployment lives in $DETECTED but you chose $DEPLOY_DIR."
@@ -203,7 +203,7 @@ if [ -f "$DEPLOY_DIR/docker/docker-compose.yml" ] || [ "$HAVE_VOL" = 1 ]; then M
 # INSTALLED: a deployment has completed at least once here (as opposed to a first install that died half way)
 INSTALLED=0
 [ -f "$DEPLOY_DIR/.deployed-version" ] && INSTALLED=1
-docker inspect marketsim-backend-1 >/dev/null 2>&1 && INSTALLED=1
+docker inspect appbase-backend-1 >/dev/null 2>&1 && INSTALLED=1
 
 DK="$DEPLOY_DIR/docker"
 dc() { ( cd "$DK" && docker compose -f docker-compose.yml "$@" ); }
@@ -212,7 +212,7 @@ OLD_VERSION="$(kv_get "$DK/.env" APP_VERSION)"; [ -z "$OLD_VERSION" ] && [ -f "$
 [ "$MODE" = update ] && [ "$OLD_VERSION" = "$VERSION" ] && { warn "version $VERSION is already the deployed version"; confirm "Re-deploy it anyway?" || die "nothing to do"; }
 
 if [ "$DO_SEED" = 1 ]; then
-    [ -f "$BUNDLE_DIR/seed/trading_db.dump" ] && [ -f "$BUNDLE_DIR/seed/ENCRYPTION_KEY" ] || die "--seed given but the bundle has no seed/ (export with --with-data)"
+    [ -f "$BUNDLE_DIR/seed/app_db.dump" ] && [ -f "$BUNDLE_DIR/seed/ENCRYPTION_KEY" ] || die "--seed given but the bundle has no seed/ (export with --with-data)"
     [ "$INSTALLED" = 0 ] || die "--seed is only for a fresh install: this server already ran a deployment and holds data. (To restore a dump deliberately: manage.sh restore <file>)"
 fi
 
@@ -242,7 +242,7 @@ PHASE="load-images"
 say "Loading images"
 # Remember the image the running app uses so it stays addressable (rollback target),
 # even on a legacy deployment that only ever had the 'latest' tag.
-OLD_IMG_ID="$(docker inspect --format '{{.Image}}' marketsim-backend-1 2>/dev/null || true)"
+OLD_IMG_ID="$(docker inspect --format '{{.Image}}' appbase-backend-1 2>/dev/null || true)"
 if [ -n "$OLD_IMG_ID" ]; then
     [ -z "$OLD_VERSION" ] && OLD_VERSION="legacy-$(echo "${OLD_IMG_ID#sha256:}" | cut -c1-12)"
     docker tag "$OLD_IMG_ID" "$APP_REPO:$OLD_VERSION" 2>/dev/null || true
@@ -263,7 +263,7 @@ note "all required images present"
 
 # Third-party image tags changing underneath existing data deserves a conscious yes.
 if [ "$MODE" = update ] && [ "$ALLOW_IMG" = 0 ]; then
-    for c in marketsim-postgres marketsim-redis redpanda; do
+    for c in appbase-postgres appbase-redis redpanda; do
         run_img="$(docker inspect --format '{{.Config.Image}}' "$c" 2>/dev/null || true)"; [ -z "$run_img" ] && continue
         repo="${run_img%:*}"; new_img="$(grep -E "^${repo//./\\.}:" "$BUNDLE_DIR/images.required" | head -n1 || true)"
         if [ -n "$new_img" ] && [ "$new_img" != "$run_img" ]; then
@@ -414,7 +414,7 @@ prepare_backup_dir() {
     # Both directories may already belong to the backup container's user (uid $BACKUP_UID) from an earlier install; then we are not the
     # owner and chmod fails with "Operation not permitted". That is harmless (the modes were set when they were created), so it must never stop an update.
     chmod 711 "$DEPLOY_DIR/backups" 2>/dev/null || true        # traversable for the container user; pre-update dumps inside are 600
-    local img; img="$(grep -E '^marketsim-backup:' "$BUNDLE_DIR/images.required" | head -n1 || true)"
+    local img; img="$(grep -E '^appbase-backup:' "$BUNDLE_DIR/images.required" | head -n1 || true)"
     if [ -n "$img" ]; then
         chmod 700 "$DEPLOY_DIR/backups/auto" 2>/dev/null || true   # while we still own it; the container user takes it over next
         if ! docker run --rm --network none --user 0:0 --cap-drop ALL --cap-add CHOWN --entrypoint chown \
@@ -493,7 +493,7 @@ if [ "$DO_SEED" = 1 ]; then
         ( cd "$DK" && ./secretsctl.sh render >/dev/null )
         note "docker/.env now uses the ENCRYPTION_KEY that belongs to the seed data (the generated one was unused: no backend has run yet)"
     fi
-    dc exec -T postgres pg_restore -U "$PGUSER_" -d "$PGDB_" --clean --if-exists --no-owner < "$BUNDLE_DIR/seed/trading_db.dump" \
+    dc exec -T postgres pg_restore -U "$PGUSER_" -d "$PGDB_" --clean --if-exists --no-owner < "$BUNDLE_DIR/seed/app_db.dump" \
         || warn "pg_restore reported warnings (normal for --clean on an initialised database); verifying ..."
     n="$(psql_q "SELECT count(*) FROM users" || true)"
     [[ "$n" =~ ^[0-9]+$ ]] && [ "$n" -ge 1 ] || die "seed verification failed: the users table is empty or unreadable after the restore"
@@ -510,7 +510,7 @@ if ! SMOKE_OUT="$(APP_VERSION="$VERSION" dc run --rm --no-deps -T --entrypoint p
     else
         printf '!! %s\n' "could not run a test container from the new backend image $VERSION. The image itself may be fine; docker said:" >&2
         printf '%s\n' "$SMOKE_OUT" | tail -n 15 | sed 's/^/     /' >&2
-        printf '!! %s\n' "Check free disk space (df -h /var/lib/docker; docker system df), then 'docker run --rm --entrypoint python marketsim-backend:$VERSION -c \"import asyncpg; print(1)\"'. Old releases can be removed with: $DEPLOY_DIR/manage.sh prune" >&2
+        printf '!! %s\n' "Check free disk space (df -h /var/lib/docker; docker system df), then 'docker run --rm --entrypoint python appbase-backend:$VERSION -c \"import asyncpg; print(1)\"'. Old releases can be removed with: $DEPLOY_DIR/manage.sh prune" >&2
         _out "!! could not start a test container from the backend image (see above)"
     fi
     false
@@ -621,7 +621,7 @@ note "or by hand:   cd $DK && docker compose up -d | down | restart <svc>      (
 if [ "$INSTALLED" = 0 ]; then
     echo
     warn "BACK UP the secrets NOW, to somewhere that is not this server:"
-    warn "    $DK/secretsctl.sh backup /safe/place/marketsim-secrets.enc"
+    warn "    $DK/secretsctl.sh backup /safe/place/appbase-secrets.enc"
     warn "ENCRYPTION_KEY cannot be regenerated: without it the hub/DB credentials stored in the database are unreadable."
 fi
 note "this bundle directory can now be deleted:  rm -rf '$BUNDLE_DIR' (and the .tar.gz)"

@@ -5,7 +5,7 @@
 # Usage: testkit/stack.sh up | down | status | restart-backend | logs
 set -u
 . "$(cd "$(dirname "$0")" && pwd)/env.sh"
-LOG=${LOG_DIR:-/tmp/marketsim-kit}; mkdir -p "$LOG"; chmod 1777 "$LOG"
+LOG=${LOG_DIR:-/tmp/appbase-kit}; mkdir -p "$LOG"; chmod 1777 "$LOG"
 
 launch()  { local dir=$1 log=$2; shift 2; (cd "$dir" && setsid -f "$@" > "$log" 2>&1 < /dev/null); }   # fully detached
 health()  { curl -s -m2 -o /dev/null -w '%{http_code}' localhost:8000/health 2>/dev/null; }

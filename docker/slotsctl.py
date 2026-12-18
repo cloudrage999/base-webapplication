@@ -76,7 +76,7 @@ def slot_class(n: int) -> str:
 def render_compose_backends(n: int) -> str:
     out = []
     for i in range(2, n + 1):
-        out.append(f"  backend_{i}:\n    <<: *backend-common\n    container_name: marketsim-backend-{i}\n"
+        out.append(f"  backend_{i}:\n    <<: *backend-common\n    container_name: appbase-backend-{i}\n"
                    f"    environment:\n      <<: *backend-env\n      BACKEND_SLOT: \"{i}\"\n")
     return "\n".join(out)
 
@@ -217,7 +217,7 @@ def decide(n: int, loads: dict, *, up_sessions=6.0, up_lag_ms=60.0, down_session
 
 # ---------------------------------------------------------------- host side (needs docker)
 def _redis(*args: str) -> str:
-    cmd = ["docker", "exec", "marketsim-redis-ctl", "sh", "-c",
+    cmd = ["docker", "exec", "appbase-redis-ctl", "sh", "-c",
            'REDISCLI_AUTH="$(cat /run/secrets/redis_password)" redis-cli --no-auth-warning "$@"', "sh", *args]
     return subprocess.run(cmd, capture_output=True, text=True, timeout=15, check=True).stdout.strip()
 
