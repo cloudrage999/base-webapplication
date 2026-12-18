@@ -3,6 +3,8 @@ rem Brings this repository (.git and every file) up to date with the commits Cla
 rem Double-click it after Claude says an update is ready. Safe to run any time; with nothing delivered it only says so.
 setlocal
 cd /d "%~dp0"
+rem first run in a new folder: start an empty repository the bundle fills
+if not exist ".git" git init -q
 set "B=.sync\app-base.bundle"
 
 if not exist "%B%" (
