@@ -17,8 +17,8 @@ export function FxLayer() {
       card.style.setProperty('--my', `${ey - r.top}px`)
     }
     const move = (e: PointerEvent) => { ex = e.clientX; ey = e.clientY; tgt = e.target as Element; if (!raf) raf = requestAnimationFrame(apply) }
-    window.addEventListener('pointermove', move, { passive: true })
-    return () => { window.removeEventListener('pointermove', move); cancelAnimationFrame(raf) }
+    window.addEventListener('pointermove', move, { passive: true, capture: true })
+    return () => { window.removeEventListener('pointermove', move, { capture: true }); cancelAnimationFrame(raf) }
   }, [fx])
   return null
 }

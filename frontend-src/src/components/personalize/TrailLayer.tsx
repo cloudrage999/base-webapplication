@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { usePersonalize } from '@/store/personalize'
 import { useThemeStore } from '@/store/theme'
+import { followFullscreen } from '@/lib/fullscreenHost'
 
 interface Pt { x: number; y: number; t: number; vx?: number; vy?: number; r?: number; rot?: number; vr?: number; hue?: number; ch?: string }
 
@@ -25,7 +26,7 @@ export function TrailLayer() {
     const cv = document.createElement('canvas')
     cv.setAttribute('aria-hidden', 'true')
     cv.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:2147483000'
-    document.body.appendChild(cv)
+    const unfollow = followFullscreen(cv)                 // stays visible over a full-screen terminal, desktop or chart
     const ctx = cv.getContext('2d')!
     let w = 0, h = 0, dpr = 1
     const size = () => { dpr = Math.min(2, window.devicePixelRatio || 1); w = window.innerWidth; h = window.innerHeight; cv.width = w * dpr; cv.height = h * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0) }
@@ -197,8 +198,9 @@ export function TrailLayer() {
       ctx.globalAlpha = 1
       if (pts.length) raf = requestAnimationFrame(draw)
     }
-    window.addEventListener('pointermove', move, { passive: true })
-    return () => { window.removeEventListener('pointermove', move); window.removeEventListener('resize', size); cancelAnimationFrame(raf); cv.remove() }
+    // capture phase: an area that stops pointer events for itself (charts, drag areas, the remote desktop) cannot hide the trail
+    window.addEventListener('pointermove', move, { passive: true, capture: true })
+    return () => { window.removeEventListener('pointermove', move, { capture: true }); window.removeEventListener('resize', size); cancelAnimationFrame(raf); unfollow(); cv.remove() }
   }, [trail, motion, dark])
   return null
 }

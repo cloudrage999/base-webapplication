@@ -17,6 +17,7 @@ import '@fontsource-variable/manrope'
 import '@fontsource-variable/sora'
 import '@fontsource-variable/jetbrains-mono'
 import './index.css'
+import { installTextFieldBehaviour } from '@/lib/textFields'
 
 // Port of main.js's global error handler (log-only, same as before).
 window.addEventListener('error', (event) => {
@@ -50,6 +51,7 @@ function LocalToaster() {
 
 initTableFx()
 initFrameGuard()
+installTextFieldBehaviour()
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <QueryClientProvider client={queryClient}>

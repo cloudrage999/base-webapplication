@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { usePersonalize, ACCENTS } from '@/store/personalize'
 import { useThemeStore } from '@/store/theme'
 import { cursorCss, imageCursor } from '@/lib/cursorArt'
@@ -23,6 +23,8 @@ export function CursorLayer() {
   const read = useRef<HTMLDivElement>(null)
 
   const color = isDark ? ACCENTS[accent].dark : ACCENTS[accent].light
+  const [fs, setFs] = useState(() => typeof document !== 'undefined' && !!document.fullscreenElement)
+  useEffect(() => { const f = () => setFs(!!document.fullscreenElement); document.addEventListener('fullscreenchange', f); return () => document.removeEventListener('fullscreenchange', f) }, [])
   const root = typeof document !== 'undefined' ? document.documentElement : null
 
   // "cute arrow" = a real CSS cursor image on <html>; every other style hides the native pointer only where needed.
@@ -30,7 +32,8 @@ export function CursorLayer() {
     if (!root) return
     const coarse = window.matchMedia?.('(pointer: coarse)').matches
     const forced = window.matchMedia?.('(forced-colors: active)').matches
-    const off = coarse || forced || cursor === 'system'
+    // in full screen only the full-screen element is drawn: the custom cursor would vanish with the real one hidden, so the real one returns
+    const off = coarse || forced || cursor === 'system' || fs
     root.classList.remove('cursor-hidden', 'cursor-cute')
     root.style.removeProperty('--cursor-cute')
     if (off) return
@@ -42,12 +45,12 @@ export function CursorLayer() {
       root.classList.add('cursor-hidden')
     }
     return () => { root.classList.remove('cursor-hidden', 'cursor-cute'); root.style.removeProperty('--cursor-cute') }
-  }, [cursor, size, color, root])
+  }, [cursor, size, color, root, fs])
 
   useEffect(() => {
     const coarse = window.matchMedia?.('(pointer: coarse)').matches
     const forced = window.matchMedia?.('(forced-colors: active)').matches
-    if (coarse || forced || cursor === 'system' || imageCursor(cursor)) return
+    if (coarse || forced || fs || cursor === 'system' || imageCursor(cursor)) return
     const el = ring.current
     if (!el) return
     const instantAlways = reduce || motion === 'off'
@@ -99,18 +102,19 @@ export function CursorLayer() {
     const onUp = () => { down = false; kick() }
     const onLeave = () => { visible = false; kick() }
     const onKey = (e: KeyboardEvent) => { alt = e.altKey }
-    window.addEventListener('pointermove', onMove, { passive: true })
-    window.addEventListener('pointerdown', onDown, { passive: true })
-    window.addEventListener('pointerup', onUp, { passive: true })
+    // capture phase: areas that stop pointer events for themselves still move the cursor
+    window.addEventListener('pointermove', onMove, { passive: true, capture: true })
+    window.addEventListener('pointerdown', onDown, { passive: true, capture: true })
+    window.addEventListener('pointerup', onUp, { passive: true, capture: true })
     document.documentElement.addEventListener('pointerleave', onLeave)
     window.addEventListener('keydown', onKey); window.addEventListener('keyup', onKey)
     return () => {
       cancelAnimationFrame(raf)
-      window.removeEventListener('pointermove', onMove); window.removeEventListener('pointerdown', onDown); window.removeEventListener('pointerup', onUp)
+      window.removeEventListener('pointermove', onMove, { capture: true }); window.removeEventListener('pointerdown', onDown, { capture: true }); window.removeEventListener('pointerup', onUp, { capture: true })
       document.documentElement.removeEventListener('pointerleave', onLeave)
       window.removeEventListener('keydown', onKey); window.removeEventListener('keyup', onKey)
     }
-  }, [cursor, size, reduce, motion])
+  }, [cursor, size, reduce, motion, fs])
 
   if (cursor === 'system' || imageCursor(cursor)) return null
   const edge = isDark ? '#0d1620' : '#ffffff'

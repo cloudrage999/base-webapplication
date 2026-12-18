@@ -64,6 +64,7 @@ export function Files({ serverId, serverName = '', maxMb, incoming, compact }: {
     if (l?.url) { ev.dataTransfer.setData('DownloadURL', `application/octet-stream:${e.name}:${new URL(l.url, BASE_URL).href}`); links.current.delete(key) }
   }
   const [over, setOver] = useState<string | null>(null)         // folder row under a dragged file
+  const [sel, setSel] = useState<string | null>(null)           // the selected row (a click selects; only the Download button downloads)
   const transfer = async (d: Dragged, dir: string, overwrite = false): Promise<void> => {
     const move = d.sid === serverId
     if (move && parent(d.path) === dir) return
@@ -159,12 +160,13 @@ export function Files({ serverId, serverName = '', maxMb, incoming, compact }: {
             <thead className="sticky top-0 z-10 bg-muted text-xs text-gray-500"><tr><th className="px-3 py-2 text-start font-semibold">Name</th><th className="px-3 py-2 font-semibold">Size</th>{!compact && <><th className="px-3 py-2 font-semibold">Modified</th><th className="px-3 py-2 font-semibold">Mode</th></>}<th className="w-28" /></tr></thead>
             <tbody>
               {shown.map((e) => (
-                <tr key={e.name} className={cn('group border-t border-border hover:bg-primary/5', over === e.name && 'bg-sky-100 ring-2 ring-inset ring-sky-400')}
+                <tr key={e.name} aria-selected={sel === e.name} className={cn('group cursor-default select-none border-t border-border hover:bg-primary/5', sel === e.name && 'bg-primary/10', over === e.name && 'bg-sky-100 ring-2 ring-inset ring-sky-400')}
+                  onClick={() => setSel(e.name)}
                   draggable={!e.dir} onDragStart={(ev) => dragStart(ev, e)} onPointerEnter={() => prefetch(e)}
                   onDragOver={e.dir ? (ev) => { if (ev.dataTransfer.types.includes(DND)) { ev.preventDefault(); ev.stopPropagation(); ev.dataTransfer.dropEffect = 'move'; setOver(e.name); setDrag(true) } } : undefined}
                   onDragLeave={e.dir ? () => setOver((o) => (o === e.name ? null : o)) : undefined}
                   onDrop={e.dir ? (ev) => { dropOn(ev, join(path, e.name)) } : undefined}
-                  onDoubleClick={() => (e.dir ? void load(join(path, e.name)) : void download(e))}>
+                  onDoubleClick={e.dir ? () => void load(join(path, e.name)) : undefined}>
                   <td className="px-3 py-1.5"><div className="flex items-center gap-2 text-start">
                     {e.dir ? <Folder className="h-4 w-4 shrink-0 text-amber-500" /> : e.link ? <Link2 className="h-4 w-4 shrink-0 text-sky-500" /> : <FileIcon className="h-4 w-4 shrink-0 text-gray-400" />}
                     {e.dir ? <button type="button" className="truncate font-semibold text-gray-900 hover:underline" onClick={() => void load(join(path, e.name))}>{e.name}</button> : <span className="truncate text-gray-800">{e.name}</span>}
@@ -173,7 +175,7 @@ export function Files({ serverId, serverName = '', maxMb, incoming, compact }: {
                   {!compact && <><td className="px-3 py-1.5 text-xs text-gray-500">{e.mtime ? new Date(e.mtime * 1000).toLocaleString() : ''}</td>
                   <td className="px-3 py-1.5 font-mono text-[11px] text-gray-500">{e.mode}</td></>}
                   <td className="px-2 py-1"><div className="flex justify-end gap-0.5 opacity-60 group-hover:opacity-100">
-                    {!e.dir && <button type="button" className="rounded p-1.5 hover:bg-muted" title="Download" onClick={() => void download(e)}><Download className="h-3.5 w-3.5" /></button>}
+                    {!e.dir && <button type="button" className="rounded p-1.5 hover:bg-muted" title={`Download ${e.name}`} aria-label={`Download ${e.name}`} onClick={(ev) => { ev.stopPropagation(); void download(e) }}><Download className="h-3.5 w-3.5" /></button>}
                     <button type="button" className="rounded p-1.5 hover:bg-muted" title="Rename" onClick={() => void rename(e)}><Pencil className="h-3.5 w-3.5" /></button>
                     <button type="button" className="rounded p-1.5 hover:bg-danger-light hover:text-danger" title="Delete" onClick={() => void del(e)}><Trash2 className="h-3.5 w-3.5" /></button>
                   </div></td>
@@ -197,7 +199,7 @@ export function Files({ serverId, serverName = '', maxMb, incoming, compact }: {
           ))}
         </div>
       )}
-      <p className={cn('text-[11px] text-gray-400', compact && 'hidden')}>Home: <span className="font-mono">{home}</span> · double-click a file to download it · drop files here to upload (up to {maxMb} MB each) · drag a file to another server's files to copy it, onto a folder to move it, or out to your desktop</p>
+      <p className={cn('text-[11px] text-gray-400', compact && 'hidden')}>Home: <span className="font-mono">{home}</span> · select a file and press <Download className="inline h-3 w-3 align-[-2px]" aria-label="Download" /> to download it · drop files here to upload (up to {maxMb} MB each) · drag a file to another server's files to copy it, onto a folder to move it, or out to your desktop</p>
     </div>
   )
 }

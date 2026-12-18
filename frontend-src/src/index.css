@@ -138,10 +138,20 @@ html { scrollbar-gutter: stable; text-rendering: optimizeLegibility; font-synthe
 html:not(.dark) body { -webkit-font-smoothing: auto; -moz-osx-font-smoothing: auto; }
 html.dark body { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
 /* Titles, section headings, tabs, labels and buttons are interface chrome: no text-selection cursor, no accidental selection while
-   clicking or dragging. Data and messages (table cells, chat, logs, code, inputs) stay selectable. */
-h1, h2, h3, h4, h5, h6, legend, summary, th, label, button, [role='tab'], [role='tablist'], [role='tooltip'],
-[class*='uppercase'], .ui-title { -webkit-user-select: none; user-select: none; }
-input, textarea, select, [contenteditable='true'], pre, code, td, .selectable { -webkit-user-select: text; user-select: text; }
+   clicking or dragging. Data and messages (table cells, chat, logs, code, inputs) stay selectable.
+   The chrome rules sit in :where() (no specificity), so the "stays selectable" rule below always wins for fields and data.
+   Besides headings and buttons, this covers how the app draws captions: small bold or letter-spaced text (field captions
+   above inputs, tile and KPI labels, card titles), toolbars, menus, option lists, navigation and dialog headers. */
+:where(h1, h2, h3, h4, h5, h6, legend, summary, th, label, button, [role='tab'], [role='tablist'], [role='tooltip'],
+  [role='toolbar'], [role='menu'], [role='menubar'], [role='menuitem'], [role='option'], [role='listbox'], [role='radiogroup'],
+  [role='switch'], [role='checkbox'], [role='slider'], [role='progressbar'], nav, aside nav, header,
+  [class*='uppercase'], [class*='tracking-wide'], [class*='tracking-wider'], [class*='tracking-widest'],
+  [class*='text-[10px]'][class*='font-bold'], [class*='text-[11px]'][class*='font-bold'], [class*='text-[11px]'][class*='font-semibold'],
+  [class*='text-xs'][class*='font-bold'][class*='text-gray-5'], [class*='text-xs'][class*='font-semibold'][class*='text-gray-5'],
+  .ui-title, .ui-chrome, .ui-chrome *) { -webkit-user-select: none; user-select: none; }
+input, textarea, select, [contenteditable='true'], pre, code, td, .selectable, .selectable *, [data-selectable], [data-selectable] *,
+[role='log'], [role='log'] *, [role='alert'], [role='alert'] * { -webkit-user-select: text; user-select: text; }
+.terminal-screen, .terminal-screen * { -webkit-user-select: text; user-select: text; }
 svg { text-rendering: geometricPrecision; shape-rendering: geometricPrecision; }
 img, canvas { image-rendering: auto; }
 @media (color-gamut: p3) {
@@ -721,7 +731,7 @@ html[data-fx='off'] .tip-card { -webkit-backdrop-filter: none; backdrop-filter: 
   input[type='url'], input[type='tel'], input[type='date'], input[type='datetime-local'], input[type='time'], textarea, [contenteditable='true'], pre, code, .selectable) { cursor: text; }
 :where(button:disabled, input:disabled, select:disabled) { cursor: not-allowed; }
 /* badges, pills, logos and section headings are never selectable (data in tables, logs, code and inputs still is) */
-[class*='rounded-full']:not(input):not(textarea), .badge, [class*='SectionPill'], svg { -webkit-user-select: none; user-select: none; }
+:where([class*='rounded-full']:not(input):not(textarea), .badge, [class*='SectionPill'], svg) { -webkit-user-select: none; user-select: none; }
 
 /* ── Tables: one look for every table in the app ──────────────────────────────────────────────────────────────────────────────────── */
 :root { --tbl-grid: color-mix(in srgb, var(--border) 90%, transparent); --tbl-row-hl: color-mix(in srgb, var(--primary) 8%, transparent); --tbl-col-hl: color-mix(in srgb, var(--primary) 13%, transparent); --tbl-dim: .78; }
@@ -795,3 +805,9 @@ html:has(.app-frame), html:has(.app-frame) body { height: 100%; overflow: hidden
 .home-drift + .home-drift { animation-duration: 18s; animation-direction: reverse; }
 @media (prefers-reduced-motion: reduce) { .home-drift { animation: none } }
 html[data-fx='off'] .home-drift, html[data-motion='off'] .home-drift { animation: none }
+
+/* SSH terminal: a steady block cursor that blinks in two hard steps (no fading smear) */
+@keyframes terminal-blink { 0%, 55% { opacity: 1 } 56%, 100% { opacity: 0 } }
+.terminal-cursor { animation: terminal-blink 1.1s steps(1, end) infinite; }
+@media (prefers-reduced-motion: reduce) { .terminal-cursor { animation: none } }
+.terminal-screen ::selection { background: rgba(56, 139, 253, 0.45); color: inherit; }

@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { usePersonalize } from '@/store/personalize'
 import { AMBIENT_FX, CURSOR_FX, type FxName } from '@/lib/cursorFx'
+import { followFullscreen } from '@/lib/fullscreenHost'
 
 // Little animations for the picture pointers: a wand throws sparkles, the rabbit smiles, the lighter makes a flame, the cigarette keeps smoking...
 // One full-screen canvas (pointer-events: none) that exists only while the chosen pointer has an effect; the animation loop runs only while particles are alive.
@@ -22,7 +23,7 @@ export function ClickFxLayer() {
     if (!fx || on === 'off' || motion === 'off' || window.matchMedia?.('(pointer: coarse)').matches || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
     const cv = document.createElement('canvas'); cv.setAttribute('aria-hidden', 'true')
     cv.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:2147483001'
-    document.body.appendChild(cv)
+    const unfollow = followFullscreen(cv)
     const ctx = cv.getContext('2d')!; let w = 0, h = 0, raf = 0, ambient = 0
     const size = () => { const d = Math.min(2, window.devicePixelRatio || 1); w = window.innerWidth; h = window.innerHeight; cv.width = w * d; cv.height = h * d; ctx.setTransform(d, 0, 0, d, 0, 0) }
     size(); window.addEventListener('resize', size)
@@ -110,10 +111,10 @@ export function ClickFxLayer() {
     window.addEventListener('pointerdown', down, true)
     const amb = AMBIENT_FX[cursor]
     if (amb) {                                           // the cigarette keeps smoking while you use the mouse (and a moment after)
-      window.addEventListener('pointermove', move, { passive: true })
+      window.addEventListener('pointermove', move, { passive: true, capture: true })
       ambient = window.setInterval(() => { if (document.hidden || mx < 0 || performance.now() - mt > 2500) return; add('smoke', mx + rnd(-1.5, 1.5), my - 2, { vx: rnd(-.18, .18), vy: rnd(-.7, -.35), s: rnd(3.5, 5.5), grow: 3.2, life: rnd(1500, 2300), col: '#cbd5e1' }); kick() }, 130)
     }
-    return () => { cancelAnimationFrame(raf); window.clearInterval(ambient); window.removeEventListener('pointerdown', down, true); window.removeEventListener('pointermove', move); window.removeEventListener('resize', size); cv.remove() }
+    return () => { cancelAnimationFrame(raf); window.clearInterval(ambient); window.removeEventListener('pointerdown', down, true); window.removeEventListener('pointermove', move, { capture: true }); window.removeEventListener('resize', size); unfollow(); cv.remove() }
   }, [cursor, on, motion])
   return null
 }
