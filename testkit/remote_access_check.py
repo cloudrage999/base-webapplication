@@ -1,5 +1,5 @@
 import sys, json, time, asyncio
-import os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from lib import Api
+import os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import lib; from lib import Api
 import websockets
 def ok(c, m):
     print(('PASS ' if c else 'FAIL ') + m)
@@ -43,7 +43,7 @@ c('PUT', '/api/infra/access/networks', {'allowed_networks': []})
 tk = u2.call('POST', f"/api/remote/servers/{win['id']}/ticket", {'protocol': 'rdp', 'width': 1024, 'height': 640})
 ok(tk.get('ticket'), 'ticket issued')
 async def ws_test():
-    async with websockets.connect(f"ws://127.0.0.1:8000/ws/remote/{win['id']}?ticket={tk['ticket']}") as w:
+    async with websockets.connect(f"{lib.WS}/ws/remote/{win['id']}?ticket={tk['ticket']}") as w:
         got = ''
         t0 = time.time()
         while 'sync' not in got and time.time() - t0 < 5:
@@ -60,7 +60,7 @@ async def ws_test():
                 pass
         ok('3.img' in got, 'input reached the gateway, screen updated')
     try:
-        w = await websockets.connect(f"ws://127.0.0.1:8000/ws/remote/{win['id']}?ticket={tk['ticket']}"); ok(False, 'ticket reuse')
+        w = await websockets.connect(f"{lib.WS}/ws/remote/{win['id']}?ticket={tk['ticket']}"); ok(False, 'ticket reuse')
     except websockets.exceptions.InvalidStatus:
         ok(True, 'a ticket works once')
     if False:

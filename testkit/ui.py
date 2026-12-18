@@ -2,8 +2,8 @@
 import os, sys, time, json
 os.environ.setdefault('PLAYWRIGHT_BROWSERS_PATH', '/opt/pw-browsers')
 from playwright.sync_api import sync_playwright
-URL = os.environ.get('UI_URL', 'http://127.0.0.1:5173/static/')
-USER, PW = 'admin', 'Test#Admin2026x'
+URL = os.environ.get('KIT_UI') or os.environ.get('UI_URL', 'http://127.0.0.1:5173/static/')
+USER, PW = os.environ.get('KIT_USER', 'admin'), os.environ.get('KIT_PW', 'Test#Admin2026x')
 
 class Session:
     def __enter__(self):

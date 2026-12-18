@@ -86,7 +86,7 @@ class Desktop:
         out = [enc("size", 0, self.w, self.h), enc("img", 1, 14, 0, "image/png", 0, 0)]
         for i in range(0, len(b64), 6000):
             out.append(enc("blob", 1, b64[i:i + 6000]))
-        out += [enc("end", 1), enc("sync", sync_no)]
+        out += [enc("end", 1), enc("sync", int(time.time() * 1000))]
         return b"".join(out)
 
 
@@ -114,7 +114,8 @@ async def handle(r, w):
             buf += d.decode("utf-8", "replace")
 
     sel = await read_ins()
-    w.write(enc("args", "VERSION_1_5_0", "hostname", "port", "username", "password", "width", "height", "security"))
+    ARGS = ["hostname", "port", "username", "password", "width", "height", "security", "recording-path", "recording-name", "create-recording-path"]
+    w.write(enc("args", "VERSION_1_5_0", *ARGS))
     await w.drain()
     width, height, connect = 1024, 640, None
     while True:
@@ -124,7 +125,22 @@ async def handle(r, w):
         if ins[0] == "connect":
             connect = ins[1:]
             break
-    user = connect[3] if len(connect) > 3 else "user"
+    vals = dict(zip(ARGS, connect[1:]))                            # connect's first element is the protocol version
+    user = vals.get("username") or "user"
+    rec = None                                                     # like guacd: everything sent to the client, as a recording
+    if vals.get("recording-path") and vals.get("recording-name"):
+        try:
+            if vals.get("create-recording-path") == "true":
+                os.makedirs(vals["recording-path"], exist_ok=True)
+            rec = open(os.path.join(vals["recording-path"], os.path.basename(vals["recording-name"])), "wb")
+        except OSError as e:
+            print("RECORDING FAILED", e, flush=True)
+    raw_write = w.write
+    def out(data):
+        raw_write(data)
+        if rec:
+            rec.write(data)
+    w.write = out
     print("CONNECT", sel[1], connect, flush=True)
     desk = Desktop(width, height, user)
     w.write(enc("ready", "$sim-desktop"))
@@ -190,6 +206,8 @@ async def handle(r, w):
     except (ConnectionError, ValueError):
         pass
     finally:
+        if rec:
+            rec.close()
         w.close()
 
 

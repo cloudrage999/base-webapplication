@@ -1,7 +1,8 @@
-"""Shared helpers for the test kit: API client against the local backend (127.0.0.1:8000)."""
-import json, urllib.request, urllib.error, time
-BASE = 'http://127.0.0.1:8000'
-USER, PW = 'admin', 'Test#Admin2026x'
+"""Shared helpers for the test kit: API client against the local backend (KIT_API, default 127.0.0.1:8000)."""
+import json, os, urllib.request, urllib.error, time
+BASE = os.environ.get('KIT_API', 'http://127.0.0.1:8000')
+USER, PW = os.environ.get('KIT_USER', 'admin'), os.environ.get('KIT_PW', 'Test#Admin2026x')
+WS = BASE.replace('http', 'ws', 1)                  # the same backend, for WebSocket tests
 
 class Api:
     def __init__(self):

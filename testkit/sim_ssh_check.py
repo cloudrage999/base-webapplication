@@ -1,6 +1,6 @@
 """Simulated Linux server end to end: add, test, approve host key, terminal over the WebSocket, files, refusals."""
 import asyncio, json, os, sys, time
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from lib import Api, BASE
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import lib; from lib import Api, BASE
 import websockets, urllib.request
 ok_all = True
 def ok(c, m):
@@ -22,7 +22,7 @@ tk = c('POST', f'/api/remote/servers/{sid}/ticket', {'protocol': 'ssh', 'width':
 ok(tk.get('ticket'), 'terminal ticket')
 
 async def term():
-    async with websockets.connect(f"ws://127.0.0.1:8000/ws/remote/{sid}?ticket={tk['ticket']}") as w:
+    async with websockets.connect(f"{lib.WS}/ws/remote/{sid}?ticket={tk['ticket']}") as w:
         buf = b''
         async def until(pat, t=8):
             nonlocal buf
