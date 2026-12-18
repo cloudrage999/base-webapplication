@@ -18,7 +18,8 @@ export interface SubTab<T extends string> { id: T; label: ReactNode; icon?: Luci
 /** The ONE sub-tab strip of the application: same gliding highlight and theme shape as the main navigation. */
 export function SubTabs<T extends string>({ tabs, value, onChange, label, id, className, right, vertical, children }: {
   tabs: SubTab<T>[]; value: T; onChange: (v: T) => void; label: string; id: string; className?: string; right?: ReactNode
-  /** a rail on the left with `children` (the selected view) beside it; on narrow screens the rail becomes a row on top */
+  /** a rail on the left with `children` (the selected view) beside it; on narrow screens the rail becomes a row on top.
+   *  Without `vertical`, `children` go under the strip. */
   vertical?: boolean; children?: ReactNode
 }) {
   if (vertical) {
@@ -33,13 +34,15 @@ export function SubTabs<T extends string>({ tabs, value, onChange, label, id, cl
       </div>
     )
   }
-  return (
-    <div className={cn('flex flex-wrap items-center gap-3', className)}>
+  const bar = (
+    <div className={cn('flex flex-wrap items-center gap-3', !children && className)}>
       <SlidingTabs<T> idPrefix={id} ariaLabel={label} value={value} onChange={onChange} tabs={tabs as SlidingTab<T>[]}
         className="sub-tabs !w-fit max-w-full" tabClassName="!flex-none !px-5 !py-2.5" />
       {right && <div className="ms-auto flex items-center gap-2">{right}</div>}
     </div>
   )
+  // with `children`: the selected view under the strip
+  return children ? <div className={cn('space-y-4', className)}>{bar}<div className="min-w-0">{children}</div></div> : bar
 }
 
 /** Small round count / warning badge for a tab. */
