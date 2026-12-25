@@ -257,11 +257,6 @@ def test_addresses_from_ifconfig_old_and_new_and_hostname():
     assert P.iface_meta("", "#hostname\n10.0.0.9 172.17.0.1 ")["*"]["addresses"] == ["10.0.0.9", "172.17.0.1"]
 
 
-# ---- Database Compare: Oracle Thick mode runs the synchronous driver behind the async adapter API ----------------------------
-
-
-
-
 # ---- Remote Access: the Guacamole tunnel's parser / encoder and what the browser may send ----------------------------------------
 def test_guac_parser_and_encoder_roundtrip():
     from infra import remote as RM

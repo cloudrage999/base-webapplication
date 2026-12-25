@@ -17,7 +17,7 @@
       "id": 1,
       "type": "timeseries",
       "title": "People online per backend",
-      "description": "Live MMTP sessions owned by each backend. Should be balanced; see PlacementImbalance alert.",
+      "description": "Signed-in users placed on each backend. Should be balanced; see PlacementImbalance alert.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"

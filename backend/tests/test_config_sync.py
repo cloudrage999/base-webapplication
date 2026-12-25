@@ -25,10 +25,10 @@ def test_change_on_one_backend_reaches_the_others_and_runs_hooks():
         C._instance = "tB"; await C._baseline()
         assert await C.sync_once() == []
         # backend A saves a key: bumps the shared version (the DB write itself is not needed for this check)
-        await C._publish_change("MMTP_WINDOW_SIZE")
+        await C._publish_change("SESSION_TIMEOUT_MINUTES")
         C._instance = "tB"
         # B notices within one watch tick, runs its hooks, reports the same version/digest
-        assert await C.sync_once() == ["MMTP_WINDOW_SIZE"] and got == [["MMTP_WINDOW_SIZE"]]
+        assert await C.sync_once() == ["SESSION_TIMEOUT_MINUTES"] and got == [["SESSION_TIMEOUT_MINUTES"]]
         assert await C.sync_once() == []                                  # nothing more to do
         rep = await C.seen_report()
         assert rep["all_ok"] and rep["backends"][0]["instance"] == "tB"

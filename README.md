@@ -1,72 +1,110 @@
 # App Base
 
-The platform the products are built on: FastAPI + React/TypeScript + nginx + Docker, with PostgreSQL and Redis.
-It has no business features of its own. It brings everything a product needs around them:
+The platform the products are built on. It provides everything an internal web application needs around its own features: accounts and secure sign-in, a team workspace, server monitoring and remote access, configuration, an audit log, backups, and an offline installer with updates and rollback. A product adds its own tabs and tables on top.
 
-- **Sign-in and security:** passwords with policy and history, two-step sign-in, CAPTCHA, sessions bound to one device,
-  roles, per-user tab access, a full audit log.
-- **Team Workspace:** groups, chat, a shared library, discussions, notifications, per-user storage and backups.
-- **Monitoring:** the backend's own health, Prometheus and Grafana, plus the Infrastructure Center (servers over SSH,
-  processes, services, logs, alerts) and Remote Access (terminal, files, Windows / VNC desktops through guacd).
-- **Admin Panel, Configuration, Logs, Personalise** (themes, pointer effects, layout).
-- **Operations:** offline export / import, native install, updates with rollback, backups and disaster recovery,
-  secrets and resource sizing, all covered by tests that run against a simulated Docker daemon.
+Built with FastAPI, React and TypeScript, PostgreSQL, Redis and nginx, and deployed as one Docker Compose stack on a Linux server. Remote Gate, Scenario Lab and Database Comparison Studio are built from it.
 
-## Making a product
+![Home](docs/images/home.png)
 
-```bash
-git clone app-base my-product && cd my-product
-python3 scripts/new-product.py --slug my-product --name "My" --accent "Product" --tagline "What it is for" --icon Rocket
-```
+## What it includes
 
-`new-product.py` renames every identity token (containers, volumes, systemd units, metrics, dashboards, the database,
-browser storage keys, the page title) and sets the brand. The product then adds its own tabs in
-`frontend-src/src/app/product.tsx` (`PRODUCT_TABS`, `PRODUCT_HOME`, `PRODUCT_SETTINGS`, `PRODUCT_TOURS`), teaches
-Team Workspace about its own items in `frontend-src/src/app/registry.ts`, and lists its tab ids in
-`backend/app/tab_access.py` (`PRODUCT_TABS`) so administrators can hide them per user.
+| Area | What you get |
+|---|---|
+| Sign-in and security | password policy and history, captcha and escalating lockout, sessions bound to the client IP, optional TOTP two-step sign-in with recovery codes, "remember this device", role changes applied to live sessions |
+| Users and permissions | roles `user` and `admin`, enforced on the server; per-person tab visibility; Team Workspace groups with their own roles (Admin, Maintainer, Tester, Analyst, Viewer) |
+| Team Workspace | groups, chat, a shared library with quotas, discussions, notifications |
+| Monitoring | the backend's own health checks; Prometheus, Alertmanager and Grafana as an optional profile |
+| Infrastructure Center | Linux servers watched over SSH with nothing installed on them: CPU, memory, disk, processes, services, logs, alerts |
+| Remote Access | terminals and files (SSH/SFTP) and Windows or VNC desktops in the browser, per-person and per-server grants, network allow-lists, live session control |
+| Audit | every change request and every security event recorded with user, IP and time; visible per user and to administrators |
+| Operations | offline install and update from one package, rollback, encrypted and verified backups, point-in-time recovery, hot standby, secrets and resource sizing |
+
+<table>
+<tr>
+<td><img src="docs/images/infra.png" alt="Infrastructure Center: servers with CPU, memory and disk"></td>
+<td><img src="docs/images/ra_access.png" alt="Remote Access: who can reach which server"></td>
+</tr>
+<tr>
+<td><img src="docs/images/team_library.png" alt="Team Workspace library"></td>
+<td><img src="docs/images/logs.png" alt="Audit log"></td>
+</tr>
+<tr>
+<td><img src="docs/images/cfg_secrets.png" alt="Configuration: infrastructure secrets, status only"></td>
+<td><img src="docs/images/login.png" alt="Sign-in page"></td>
+</tr>
+</table>
+
+## What it does not include
+
+- Single sign-on (OIDC, SAML) or LDAP. Accounts are local; two-step sign-in is TOTP only.
+- A general permission matrix beyond the roles, group roles and Remote Access grants above.
+- A tamper-evident audit log. Entries are ordinary database rows; forward them to a separate log system if you need evidence.
+- Multi-host clustering. One host runs the stack; the optional hot standby runs on the same host.
 
 ## Quick start (development)
 
 | OS | |
 |---|---|
-| Windows 10/11 | `.\scripts\windows\dev-setup.ps1` (Docker Desktop with WSL 2) |
-| macOS | `scripts/macos/dev-setup.sh` |
 | Linux | `scripts/linux/dev-setup.sh` |
+| macOS | `scripts/macos/dev-setup.sh` |
+| Windows 10/11 | `.\scripts\windows\dev-setup.ps1` (Docker Desktop with WSL 2) |
 
-Then https://localhost. Without real servers, `REMOTE_SIM=1` in `backend/.env` simulates SSH servers on the backend
-machine (never in production: refused when `ENVIRONMENT=production`).
+Then open https://localhost. Without Docker, `bash testkit/stack.sh up` runs PostgreSQL, Redis, the backend and the Vite dev server on one machine, with simulated SSH servers and a desktop gateway stand-in ([docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)).
 
-## Where things are
+## Installing on a server
 
-| Path | What lives there |
-|---|---|
-| `backend/` | FastAPI application (`app/`), tests (`tests/`), SQL migrations (`scripts/migrations`), `schema.sql`, `Dockerfile`, pinned `requirements*` |
-| `frontend-src/` | React + TypeScript + Vite sources (the built bundle goes to `frontend-src/dist`, never committed) |
-| `docker/` | `docker-compose.yml`, `nginx.conf`, monitoring and backup configs, and the host-side helper scripts (secrets, resources, DR, slots, certificates) |
-| `tools/` | `dockerhealth` (container health exporter, Go), load-test helpers |
-| `testkit/` | the browser and live-stack test kit (Playwright; desktop gateway stand-in) |
-| `tests/` | shell test suites for the installer / export / backup tooling (simulated Docker daemon) |
-| `scripts/` | developer setup per OS, the test runner, CI helpers, `new-product.py`, the documentation generator (`scripts/docs`) |
-| `ci/` | scripts the Jenkins / GitLab pipelines call |
-| `docs/en/` | the generated guides (Word and PDF): installation, user manual, developer, security, backup and recovery, complete |
+On a machine with internet access build one package; carry it to the server; run one command. The same command installs and updates, never deletes data volumes and never replaces the server's own secrets.
 
-## Entry points at the project root (packaged and installed next to `docker/`)
+```bash
+./make-release.sh                                   # build machine
+sha256sum -c appbase-release_<version>.tar.gz.sha256 # server
+tar xzf appbase-release_<version>.tar.gz && cd appbase-release_<version>
+./install.sh --plan                                 # shows what it will do
+sudo ./install.sh --dir /opt/appbase --host <server-name-or-ip>
+```
 
-| Script | Runs on | Purpose |
-|---|---|---|
-| `make-release.sh` | build machine | **one** `build/appbase-release_<version>.tar.gz` for every server scenario |
-| `release-install.sh` → `install.sh` | server | detects raw server / Docker only / existing install and does the right thing (`--plan` shows it) |
-| `make-transfer-package.sh`, `export-for-offline.sh`, `export-prereqs.sh`, `export-native.sh` | build machine | the building blocks used by `make-release.sh` |
-| `INSTALL.sh`, `import-on-offline.sh`, `install-prereqs.sh`, `install-native.sh`, `preflight-check.sh` | server | the building blocks used by `install.sh` |
-| `manage.sh` | server (installed into the deployment folder) | day-to-day operations: status, logs, backups, restore, rollback, certificates |
+Everything else (requirements, updates, rollback, certificates, sizing) is in [docs/INSTALL.md](docs/INSTALL.md).
 
-`make help` lists the developer commands (`make ci`, `make test`, `make release`, `make clean`).
+## Making a product
 
-## Tests
+```bash
+git clone <app-base repository> my-product && cd my-product
+python3 scripts/new-product.py --slug my-product --name "My" --accent "Product" --tagline "What it is for" --icon Rocket
+```
+
+`new-product.py` renames every identity token (containers, volumes, units, metrics, dashboards, the database, browser storage keys, the page title) and sets the brand. The product then adds its routers, a migration, and its tabs in `frontend-src/src/app/product.tsx`. Step by step in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#making-a-new-product).
+
+## Documentation
 
 | | |
 |---|---|
-| Backend | `cd backend && python -m pytest tests` (needs PostgreSQL and Redis; see `testkit/README.md`) |
-| Frontend | `cd frontend-src && npm run build` (eslint, TypeScript, Vite), `node scripts/check-terminal.mjs`, `node scripts/contrast.mjs` |
-| Install / update / backup | `bash tests/test_export_flow.sh`, `tests/test_deploy_flow.sh`, `tests/test_transfer_flow.sh`, `tests/test_backup_layout.sh` |
-| Browser | `testkit/` (`KIT_API`, `KIT_UI`, `KIT_USER`, `KIT_PW` point it at a running stack) |
+| [User guide](docs/USER-GUIDE.md) | every platform tab, with screenshots |
+| [Installation](docs/INSTALL.md) | install, update, rollback, certificates, sizing |
+| [Configuration](docs/CONFIGURATION.md) | settings, secrets, environment variables |
+| [Architecture](docs/ARCHITECTURE.md) | services, request path, module catalog, [decision records](docs/adr/) |
+| [API](docs/API.md) | conventions and every route |
+| [Security model](docs/SECURITY-MODEL.md) | controls, where they live, what was verified |
+| [Threat model](docs/THREAT-MODEL.md) | assets, actors, threats and residual risk |
+| [Backup and recovery](docs/BACKUP-RECOVERY.md) | what is backed up, recovery scenarios, drills |
+| [Testing](docs/TESTING.md) | every suite and how to run it |
+| [Development](docs/DEVELOPMENT.md) | local setup, conventions, making a product |
+| [Troubleshooting](docs/TROUBLESHOOTING.md) | common problems and fixes |
+| [Contributing](CONTRIBUTING.md) · [Security policy](SECURITY.md) · [Changelog](CHANGELOG.md) | |
+
+## Repository layout
+
+| Path | What lives there |
+|---|---|
+| `backend/` | FastAPI application (`app/`), tests, migrations, `schema.sql`, Dockerfile, pinned requirements |
+| `frontend-src/` | React + TypeScript + Vite sources |
+| `docker/` | compose file, nginx, monitoring and backup configuration, server-side helper scripts |
+| `tests/` | shell suites for the installer, export, backup and recovery tooling (simulated Docker daemon) |
+| `testkit/` | local stack, browser end-to-end checks, screenshot script |
+| `tools/` | `dockerhealth` (Go), load-test helpers |
+| `scripts/` | developer setup per OS, CI helpers, `new-product.py` |
+| `ci/`, `.gitlab-ci.yml`, `Jenkinsfile` | CI pipelines |
+| `docs/` | the documentation above |
+
+## Status
+
+Tested in this repository: backend unit and integration tests against PostgreSQL and Redis, the browser end-to-end suite against the local stack, and the install, update and backup scripts against a simulated Docker daemon. Not yet verified: a full install on a real Docker or Podman host, Remote Access against real Windows machines, and load on production hardware. See [docs/TESTING.md](docs/TESTING.md).

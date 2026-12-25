@@ -23,7 +23,7 @@
 #      stops the deploy; the running services are untouched
 #   8  point docker/.env at the new version, recreate what changed, wait until everything is healthy;
 #      offer a rollback if it is not
-#   9  fresh install: create the 'admin' login. Old 'trading123' database password: offer to rotate it.
+#   9  fresh install: create the 'admin' login
 #   10 prune old application images (volumes are never pruned)
 #
 # WHERE IT INSTALLS: an existing deployment is found from the containers' compose labels, so an update
@@ -34,7 +34,7 @@
 #   <DIR>/docker/     compose + nginx.conf + monitoring/ + certs/ + secrets/ + .env      <- up/down here
 #   <DIR>/backend/    .env  schema.sql
 #   <DIR>/manage.sh   day-to-day operations (./manage.sh help)
-#   <DIR>/docs/       the guides as PDF (docs/en)
+#   <DIR>/docs/       the guides (Markdown, with their pictures)
 #   <DIR>/backups/    pre-update dumps (+ state archives); auto/ = the scheduled backups
 #   <DIR>/releases/   previous release files, history.log
 #
@@ -43,7 +43,6 @@
 #   --host IP|NAME         address for a generated TLS certificate (default: the first host IP)
 #   --seed                 load seed/app_db.dump (+ its ENCRYPTION_KEY) into a FRESH install
 #   --yes, -y              do not ask questions (still refuses unsafe situations)
-#   --rotate-db-password   replace the legacy Postgres password 'trading123' without asking (restarts backends)
 #   --apply-resources      (re)compute CPU/RAM sizing for this host from docker/resources.conf (default: first install only)
 #   --no-backup            skip the pre-update dump (not recommended)
 #   --allow-image-change   accept changed postgres/redis image tags
@@ -56,13 +55,13 @@ set -Eeuo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BUNDLE_DIR="$SELF_DIR"
-DIR_ARG=""; ASSUME_YES=0; DO_SEED=0; NO_BACKUP=0; ALLOW_IMG=0; ROTATE_DB=0; APPLY_RES=0; SKIP_SPACE=0; SKIP_PREFLIGHT=0
-TLS_HOST="${MS_HOST:-}"
-KEEP_IMAGES="${MS_KEEP_IMAGES:-3}"; KEEP_BACKUPS="${MS_KEEP_BACKUPS:-10}"
-HEALTH_TIMEOUT="${MS_HEALTH_TIMEOUT:-240}"
-HEALTH_GRACE="${MS_HEALTH_GRACE:-180}"            # more time for services that are still starting (not failed) when HEALTH_TIMEOUT runs out
-OPTIONAL_SERVICES="${MS_OPTIONAL_SERVICES:-guacd}" # not needed for the application to work (guacd: remote desktops only): never a reason to roll back
-PGUSER_="${MS_PGUSER:-postgres}"; PGDB_="${MS_PGDB:-app_db}"
+DIR_ARG=""; ASSUME_YES=0; DO_SEED=0; NO_BACKUP=0; ALLOW_IMG=0; APPLY_RES=0; SKIP_SPACE=0; SKIP_PREFLIGHT=0
+TLS_HOST="${APP_HOST:-}"
+KEEP_IMAGES="${APP_KEEP_IMAGES:-3}"; KEEP_BACKUPS="${APP_KEEP_BACKUPS:-10}"
+HEALTH_TIMEOUT="${APP_HEALTH_TIMEOUT:-240}"
+HEALTH_GRACE="${APP_HEALTH_GRACE:-180}"            # more time for services that are still starting (not failed) when HEALTH_TIMEOUT runs out
+OPTIONAL_SERVICES="${APP_OPTIONAL_SERVICES:-guacd}" # not needed for the application to work (guacd: remote desktops only): never a reason to roll back
+PGUSER_="${APP_PGUSER:-postgres}"; PGDB_="${APP_PGDB:-app_db}"
 PHASE="preflight"; LOG=""; DEPLOY_DIR=""; BACKUP_FILE=""; UNHEALTHY=""
 BACKUP_UID=10001                                   # docker/backup/Dockerfile: adduser -u 10001
 
@@ -98,7 +97,6 @@ while [ $# -gt 0 ]; do
         --host) TLS_HOST="${2:?--host needs a value}"; shift ;;
         --seed) DO_SEED=1 ;;
         --yes|-y) ASSUME_YES=1 ;;
-        --rotate-db-password) ROTATE_DB=1 ;;
         --apply-resources) APPLY_RES=1 ;;
         --no-backup) NO_BACKUP=1 ;;
         --allow-image-change) ALLOW_IMG=1 ;;
@@ -352,7 +350,7 @@ fix_cert_perms() {
 normalize_env "$DK/.env"; normalize_env "$DEPLOY_DIR/backend/.env"
 
 if [ ! -f "$DK/.env" ]; then
-    [ "$HAVE_VOL" = 1 ] && [ "$INSTALLED" = 1 ] && die "docker/.env is missing but this server already has data. A NEW ENCRYPTION_KEY would make stored hub/DB credentials undecryptable. Restore the original docker/.env (see $DEPLOY_DIR/backups/state-*.tar.gz or your secretsctl.sh backup) and re-run."
+    [ "$HAVE_VOL" = 1 ] && [ "$INSTALLED" = 1 ] && die "docker/.env is missing but this server already has data. A NEW ENCRYPTION_KEY would make stored server and database credentials undecryptable. Restore the original docker/.env (see $DEPLOY_DIR/backups/state-*.tar.gz or your secretsctl.sh backup) and re-run."
     note "no docker/.env yet -- bootstrap-secrets.sh will generate every secret on this server"
 fi
 if [ ! -f "$DEPLOY_DIR/backend/.env" ]; then
@@ -475,7 +473,7 @@ if [ "$DO_SEED" = 1 ]; then
     n="$(psql_q "SELECT count(*) FROM users" || true)"
     [[ "$n" =~ ^[0-9]+$ ]] || die "cannot read the users table of the fresh database -- is the schema in place?"
     [ "$n" = 0 ] || die "the database already has $n user(s): refusing to overwrite it with the seed. (To restore a dump deliberately: manage.sh restore <file>)"
-    # The dump's stored hub/DB credentials are encrypted with the dev machine's key: the server must use that key.
+    # The dump's stored server and database credentials are encrypted with the dev machine's key: the server must use that key.
     seed_key="$(tr -d '\r\n[:space:]' < "$BUNDLE_DIR/seed/ENCRYPTION_KEY")"
     [[ "$seed_key" =~ ^[A-Za-z0-9_-]{43}=$ ]] || die "seed/ENCRYPTION_KEY is not a valid Fernet key"
     if [ "$(kv_get "$DK/.env" ENCRYPTION_KEY)" != "$seed_key" ]; then
@@ -584,15 +582,6 @@ fi
 PHASE="finish"
 say "Secrets check"
 if ! ( cd "$DK" && ./secretsctl.sh check ) 2>&1 | sed 's/^/    /'; then warn "secrets check reported problems (above)"; fi
-if [ "$(kv_get "$DK/.env" POSTGRES_PASSWORD)" = trading123 ]; then
-    warn "the database still uses the legacy password 'trading123' (an old volume keeps the password it was created with)."
-    if [ "$ROTATE_DB" = 1 ] || { [ "$ASSUME_YES" = 0 ] && confirm "Rotate it now? (backends restart, users must log in again)"; }; then
-        ( cd "$DK" && ./rotate-db-password.sh --yes ) | sed 's/^/    /'
-        wait_healthy "$HEALTH_TIMEOUT" || warn "services not healthy after the password rotation:$UNHEALTHY"
-    else
-        warn "rotate it soon:  $DK/rotate-db-password.sh   (or re-run with --rotate-db-password)"
-    fi
-fi
 
 # ------------------------------------------------------- 10. record + prune --
 [ -n "$OLD_VERSION" ] && [ "$OLD_VERSION" != "$VERSION" ] && echo "$OLD_VERSION" > "$DEPLOY_DIR/.previous-version"
@@ -606,13 +595,13 @@ say "Done: $VERSION is live ($MODE)."
 note "open:         https://${HOST_SHOWN:-<server>}/        (Grafana: Monitoring tab > Open Grafana)"
 [ -n "$ADMIN_NOTE" ] && note "first login:  $ADMIN_NOTE"
 note "operate it:   $DEPLOY_DIR/manage.sh help      (status, logs, backup, rollback, reset-admin, ...)"
-note "guides:       $DEPLOY_DIR/docs/en"
+note "guides:       $DEPLOY_DIR/docs (start with INSTALL.md)"
 note "or by hand:   cd $DK && docker compose up -d | down | restart <svc>      (never add -v to down)"
 [ -n "$BACKUP_FILE" ] && note "backup:       $BACKUP_FILE"
 if [ "$INSTALLED" = 0 ]; then
     echo
     warn "BACK UP the secrets NOW, to somewhere that is not this server:"
     warn "    $DK/secretsctl.sh backup /safe/place/appbase-secrets.enc"
-    warn "ENCRYPTION_KEY cannot be regenerated: without it the hub/DB credentials stored in the database are unreadable."
+    warn "ENCRYPTION_KEY cannot be regenerated: without it the server and database credentials stored in the database are unreadable."
 fi
 note "this bundle directory can now be deleted:  rm -rf '$BUNDLE_DIR' (and the .tar.gz)"

@@ -13,11 +13,8 @@ import audit_log
 
 CHANGE = frozenset((b"POST", b"PUT", b"PATCH", b"DELETE"))
 SKIP = frozenset({
-    "/api/orders/send", "/api/orders/send_structured", "/api/orders/send_batch", "/api/messages/parse", "/api/messages/build",
-    "/api/msggen/build", "/api/msggen/parse", "/api/admin-data/parse", "/api/admin-data/preview", "/api/auth/ws-ticket",
-    "/api/auth/refresh", "/api/qb/preview", "/api/remote/servers/{sid}/ticket", "/api/infra/servers/{sid}/terminal-ticket",
-    "/api/workspace/chat/{channel}/read", "/api/scenarios/capture/marker", "/api/dbcompare/runs/preflight",
-    "/api/remote/servers/{sid}/files/link",
+    "/api/auth/ws-ticket", "/api/auth/refresh", "/api/remote/servers/{sid}/ticket", "/api/infra/servers/{sid}/terminal-ticket",
+    "/api/workspace/chat/{channel}/read", "/api/remote/servers/{sid}/files/link",
 })
 _NO_STORE = [(b"cache-control", b"no-store"), (b"pragma", b"no-cache")]
 

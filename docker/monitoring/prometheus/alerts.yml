@@ -117,7 +117,7 @@ groups:
         expr: redis_memory_used_bytes / redis_memory_max_bytes > 0.7 and redis_memory_max_bytes > 0
         for: 10m
         labels: { severity: warning }
-        annotations: { summary: "the data Redis uses {{ $value | humanizePercentage }} of maxmemory; above ~70% an AOF rewrite has little headroom and big bulk sends get refused (HTTP 507)" }
+        annotations: { summary: "the data Redis uses {{ $value | humanizePercentage }} of maxmemory; above ~70% an AOF rewrite has little headroom and large writes may be refused" }
 
       - alert: RedisForkSlow
         expr: redis_latest_fork_usec > 1000000

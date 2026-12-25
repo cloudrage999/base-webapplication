@@ -6,9 +6,9 @@
 #
 # Safe to run on an EXISTING deployment (the offline importer runs it before switching versions):
 #   * REDIS_PASSWORD     generated if missing (Redis does not persist its password -> no migration).
-#   * POSTGRES_PASSWORD  an existing database volume still has the old password, so if the variable
-#                        is missing it is set to the legacy value 'trading123' to keep the system
-#                        running, with a loud warning. Then run ./rotate-db-password.sh.
+#   * POSTGRES_PASSWORD  generated for a new database. If a database volume already exists but the
+#                        variable is missing, nothing is guessed: the script stops and asks for the
+#                        password that volume was created with (from your docker/.env backup).
 #   * ENCRYPTION_KEY     generated only if missing. NEVER change it afterwards: the stored server
 #                        credentials are encrypted with it.
 #   * GRAFANA_ADMIN_PASSWORD  generated if missing (only used by the 'monitoring' profile).
@@ -45,9 +45,10 @@ if need REDIS_PASSWORD; then set_kv REDIS_PASSWORD "$(rand_hex)"; say "generated
 
 if need POSTGRES_PASSWORD; then
     if docker volume ls -q 2>/dev/null | grep -qE '(^|_)postgres-data$'; then
-        set_kv POSTGRES_PASSWORD trading123
-        warn "POSTGRES_PASSWORD set to the LEGACY default 'trading123' because a database volume already exists."
-        warn "Run ./rotate-db-password.sh soon to replace it with a random one."
+        warn "A database volume already exists but docker/.env has no POSTGRES_PASSWORD."
+        warn "Put the password that database was created with into docker/.env (restore it from your backup of docker/.env"
+        warn "or backups/state-*.tar.gz), then run this again. A new random password would lock the application out of its data."
+        exit 1
     else
         set_kv POSTGRES_PASSWORD "$(rand_hex)"; say "generated POSTGRES_PASSWORD"
     fi
@@ -71,7 +72,7 @@ if [ "$CHECK" -eq 0 ]; then
 fi
 
 if [ "$CHECK" -eq 1 ]; then
-    [ "$(get POSTGRES_PASSWORD)" = "trading123" ] && { warn "POSTGRES_PASSWORD is still the shipped default"; problems=1; }
+    case "$(get POSTGRES_PASSWORD)" in change-me|changeme|password|postgres) warn "POSTGRES_PASSWORD is a well-known default"; problems=1 ;; esac
     [ "$problems" -eq 0 ] && say "docker/.env OK" || exit 1
 else
     say "docker/.env is complete."

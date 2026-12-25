@@ -3,16 +3,9 @@ from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession, async_sess
 from sqlalchemy.pool import AsyncAdaptedQueuePool
 from config import settings
 
-# SCALABILITY (2026-08, multi-user audit): Postgres is NOT a hot path in
-# this app -- order sending/responses/stats all go through Redis, and
-# audit logging (the one thing that fires per-user-action) writes here
-# only for session/config/user-management events (login, logout, hub
-# config changes, ...), never per-order (checked: bulk sends never touch
-# audit_log at all). So this pool mainly needs to cover concurrent LOGINS
-# and admin-panel usage, not sustained order-flow load. Bumped modestly
-# for headroom (e.g. many users logging in around the same time) rather
-# than because this was measured as a bottleneck -- raise further via
-# DB_POOL_SIZE/DB_MAX_OVERFLOW if you see pool-exhaustion warnings in logs.
+# Pool sizing: the platform's own PostgreSQL traffic is sign-in, sessions, configuration, audit, administration and
+# the workspace. A product with heavy database work should size this with DB_POOL_SIZE / DB_MAX_OVERFLOW (raise them
+# if the logs show pool-exhaustion warnings).
 import os
 _DB_POOL_SIZE = int(os.getenv("DB_POOL_SIZE", "20"))
 _DB_MAX_OVERFLOW = int(os.getenv("DB_MAX_OVERFLOW", "40"))

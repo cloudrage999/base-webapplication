@@ -5,7 +5,7 @@
 # backend, Vite) and Playwright with Chromium for python3.
 set -uo pipefail
 cd "$(dirname "$0")/../.."
-PY=${PY:-/home/claude/venv311/bin/python}; [ -x "$PY" ] || PY=python3
+PY=${PY:-python3}                 # the Python with backend/requirements*.txt installed (set PY to a virtualenv's python)
 LOG=/tmp/e2e/logs; mkdir -p "$LOG"
 . testkit/env.sh; CTL=$((REDIS_DB + 1))
 [ "$(curl -s -m3 -o /dev/null -w '%{http_code}' "$KIT_API/health")" = 200 ] || bash testkit/stack.sh up

@@ -28,13 +28,13 @@
 #                                        PITR_MAX_WAL_GB=20   LOG_ARCHIVE_DAYS=14   CRASH_KEEP_DAYS=60
 set -Eeuo pipefail
 DK="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-DEPLOY_DIR="${MS_DEPLOY_DIR:-$(dirname "$DK")}"
-LOGS="${MS_LOG_DIR:-$DEPLOY_DIR/logs}"
+DEPLOY_DIR="${APP_DEPLOY_DIR:-$(dirname "$DK")}"
+LOGS="${APP_LOG_DIR:-$DEPLOY_DIR/logs}"
 DOCKER="${DOCKER:-docker}"
 AUTO="$DEPLOY_DIR/backups/auto"
-BKC="${MS_BACKUP_CONTAINER:-appbase-backup}"; PGC="${MS_PG_CONTAINER:-appbase-postgres}"
-PGUSER_="${MS_PGUSER:-postgres}"; PGDB_="${MS_PGDB:-app_db}"
-PROJECT="${MS_PROJECT:-appbase}"
+BKC="${APP_BACKUP_CONTAINER:-appbase-backup}"; PGC="${APP_PG_CONTAINER:-appbase-postgres}"
+PGUSER_="${APP_PGUSER:-postgres}"; PGDB_="${APP_PGDB:-app_db}"
+PROJECT="${APP_PROJECT:-appbase}"
 
 die()  { printf '!! %s\n' "$*" >&2; exit 1; }
 say()  { printf '==> %s\n' "$*"; }
@@ -170,7 +170,7 @@ cmd_dr_status() {
     elif [ "$rc" = 0 ]; then mark ok; echo "$ps"
     else mark bad; echo "$ps"; warn=1; fi
     # 4b hot standby (only reported when it was set up)
-    if "$DOCKER" inspect "${MS_REPLICA_CONTAINER:-appbase-postgres-replica}" >/dev/null 2>&1; then
+    if "$DOCKER" inspect "${APP_REPLICA_CONTAINER:-appbase-postgres-replica}" >/dev/null 2>&1; then
         local rl rs rlag rsec; rl="$(replica_line)"; IFS='|' read -r rs rlag rsec <<<"${rl:-||}"
         if [ "$rs" = streaming ]; then mark ok; echo "hot standby: streaming, ${rlag} behind (replay lag ${rsec}s)"
         else mark bad; echo "hot standby: NOT streaming (${rs:-no slot}) -- ./manage.sh replica-status"; warn=1; fi
@@ -322,7 +322,7 @@ recovery_target_time = '$target'"
     "$DOCKER" exec "$BKC" /usr/local/bin/backup.sh pitr-new-chain || true     # the database is now on a new timeline: a new WAL chain and a fresh base backup
     sleep 25; "$DOCKER" exec "$BKC" /usr/local/bin/backup.sh once manual || note "the first base backup of the new chain failed: run ./manage.sh backup-now"
     say "done. Old database volume kept: $oldvol (remove it once you are sure:  docker volume rm $oldvol).  Go back: ./manage.sh pitr-rollback"
-    note "Redis was not rewound (it holds live order counters/history); only PostgreSQL was restored to $target."
+    note "Redis was not rewound (it holds live sessions and caches); only PostgreSQL was restored to $target."
 }
 cmd_pitr_rollback_inner() {
     local prev; prev="$(cat "$DK/.pitr-previous-volume" 2>/dev/null)" || die "no previous volume recorded"
@@ -341,7 +341,7 @@ cmd_pitr_rollback() {
 }
 
 # ============================================================== hot standby (streaming replica)
-RPC="${MS_REPLICA_CONTAINER:-appbase-postgres-replica}"; RSLOT="appbase_standby"
+RPC="${APP_REPLICA_CONTAINER:-appbase-postgres-replica}"; RSLOT="appbase_standby"
 # COMPOSE_PROFILES is a comma list; kv_set refuses commas, so these two edit it on their own (names are [a-z0-9_-] only)
 profile_on()  { local cur; cur="$(env_get COMPOSE_PROFILES)"; case ",$cur," in *",$1,"*) return 0 ;; esac
                 cur="${cur:+$cur,}$1"; if grep -qE '^COMPOSE_PROFILES=' "$DK/.env" 2>/dev/null; then sed -i "s|^COMPOSE_PROFILES=.*|COMPOSE_PROFILES=$cur|" "$DK/.env"; else echo "COMPOSE_PROFILES=$cur" >> "$DK/.env"; fi; }
@@ -427,7 +427,7 @@ cmd_replica_promote() {
 }
 
 # ============================================================== schedule
-cron_file="${MS_CRON_FILE:-/etc/cron.d/appbase-dr}"
+cron_file="${APP_CRON_FILE:-/etc/cron.d/appbase-dr}"
 cron_text() {
     cat <<EOF
 # App Base: crash records, log archive, restore drill, off-site copy.  Installed by ./manage.sh schedule-install

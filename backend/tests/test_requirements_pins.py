@@ -1,5 +1,5 @@
 """Pins that only work together. redis-py 6+ uses hiredis (the C reply parser) only from hiredis 3.2; with an older pin
-it silently falls back to the pure-Python parser (that was the case with hiredis 3.0.0: ~a third of a bulk send's CPU)."""
+it silently falls back to the pure-Python parser (that was the case with hiredis 3.0.0: a large share of the CPU under heavy Redis traffic)."""
 import os
 import re
 

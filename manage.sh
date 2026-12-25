@@ -45,8 +45,8 @@
 set -Eeuo pipefail
 DEPLOY_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DK="$DEPLOY_DIR/docker"
-PGUSER_="${MS_PGUSER:-postgres}"; PGDB_="${MS_PGDB:-app_db}"
-APP_REPO="${MS_APP_REPO:-appbase-backend}"
+PGUSER_="${APP_PGUSER:-postgres}"; PGDB_="${APP_PGDB:-app_db}"
+APP_REPO="${APP_APP_REPO:-appbase-backend}"
 
 die()  { printf '!! %s\n' "$*" >&2; exit 1; }
 say()  { printf '==> %s\n' "$*"; }
@@ -368,7 +368,7 @@ case "$cmd" in
         envf="$DK/.env"; bad=0
         chk() { [ -n "$(kv_get "$envf" "$1")" ] || { echo "!! $1 is missing in docker/.env"; bad=1; }; }
         for k in POSTGRES_PASSWORD REDIS_PASSWORD ENCRYPTION_KEY; do chk "$k"; done
-        [ "$(kv_get "$envf" POSTGRES_PASSWORD)" = "trading123" ] && { echo "!! POSTGRES_PASSWORD is still the shipped default"; bad=1; }
+        case "$(kv_get "$envf" POSTGRES_PASSWORD)" in change-me|changeme|password|postgres) echo "!! POSTGRES_PASSWORD is a well-known default"; bad=1 ;; esac
         if dc ps --format '{{.Service}} {{.Publishers}}' 2>/dev/null | grep -E '^(postgres|redis|redis-ctl) .*[0-9]+->' ; then echo "!! a data store is publishing a host port"; bad=1; fi
         [ -x "$DK/secretsctl.sh" ] && { ( cd "$DK" && ./secretsctl.sh check ) || bad=1; }
         [ "$bad" -eq 0 ] && say "secrets-check OK" || die "secrets-check FAILED" ;;

@@ -35,11 +35,11 @@ def test_library_roundtrip_secrets_stripped_and_permissions():
         g = await e.group()
         ann, cat, eve = client_for(e, "ann"), client_for(e, "cat"), client_for(e, "eve")
         # a JSON document: password-like keys are removed by the server whatever the client sends
-        r = await cat.post(f"{P}/groups/{g}/items", json={"kind": "json", "title": "Hub A", "payload": {"hub_name": "A", "server_ip": "10.0.0.1", "sender_password": "SECRET", "nested": {"api_token": "T", "port": 5}}})
+        r = await cat.post(f"{P}/groups/{g}/items", json={"kind": "json", "title": "Server A", "payload": {"name": "A", "server_ip": "10.0.0.1", "sender_password": "SECRET", "nested": {"api_token": "T", "port": 5}}})
         assert r.status_code == 201, r.text
         iid = r.json()["id"]
         got = (await ann.get(f"{P}/items/{iid}")).json()
-        assert got["payload"] == {"hub_name": "A", "server_ip": "10.0.0.1", "nested": {"port": 5}}
+        assert got["payload"] == {"name": "A", "server_ip": "10.0.0.1", "nested": {"port": 5}}
         assert "SECRET" not in str(got) and "\"T\"" not in str(got)
         # a Viewer can read but not share
         assert (await eve.get(f"{P}/items/{iid}")).status_code == 200
@@ -53,7 +53,7 @@ def test_library_roundtrip_secrets_stripped_and_permissions():
         assert (await client_for(e, "out").get(f"{P}/items/{iid}")).status_code == 404
         # file: upload (gzip at rest), download returns the exact bytes
         data = ("line\n" * 5000).encode()
-        r = await cat.post(f"{P}/groups/{g}/items/upload", params={"kind": "file", "title": "orders", "filename": "o.txt"}, content=data)
+        r = await cat.post(f"{P}/groups/{g}/items/upload", params={"kind": "file", "title": "export", "filename": "o.txt"}, content=data)
         assert r.status_code == 201, r.text
         row = r.json()
         assert row["size_bytes"] == len(data) and row["line_count"] == 5000 and row["stored_bytes"] < len(data)

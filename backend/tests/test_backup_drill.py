@@ -44,8 +44,8 @@ def world():
                BACKUP_REDIS_HOST="127.0.0.1", BACKUP_REDIS_PORT=str(rport), BACKUP_CFG_DIR=f"{w}/cfg", BACKUP_GRAFANA_DIR=f"{w}/graf",
                BACKUP_PG_PASSWORD_FILE=f"{w}/pgpass", BACKUP_REDIS_PASSWORD_FILE=f"{w}/none", BACKUP_PASSPHRASE_FILE=f"{w}/pass")
     psql = lambda sql, d=db: subprocess.run(["psql", "-h", host, "-p", port, "-U", user, "-d", d, "-Atc", sql], capture_output=True, text=True, check=True).stdout.strip()
-    psql("DROP TABLE IF EXISTS drill_orders; CREATE TABLE drill_orders(id serial primary key, body text); "
-         "INSERT INTO drill_orders(body) SELECT 'order-' || g FROM generate_series(1,500) g;")
+    psql("DROP TABLE IF EXISTS drill_rows; CREATE TABLE drill_rows(id serial primary key, body text); "
+         "INSERT INTO drill_rows(body) SELECT 'row-' || g FROM generate_series(1,500) g;")
     subprocess.run(["redis-cli", "-p", str(rport), "set", "session:alice", "token-abc"], check=True, capture_output=True)
     yield dict(w=w, env=env, host=host, user=user, port=port, db=db, rport=rport, rdir=rdir, psql=psql)
     rp.terminate()
@@ -118,7 +118,7 @@ def test_postgres_and_redis_really_restore_into_fresh_instances(world):
     subprocess.run(["dropdb", "-h", h, "-p", port, "-U", u, "--if-exists", "drill_restore"], check=True)
     subprocess.run(["createdb", "-h", h, "-p", port, "-U", u, "drill_restore"], check=True)
     subprocess.run(["pg_restore", "-h", h, "-p", port, "-U", u, "-d", "drill_restore", "--no-owner", p], check=True)
-    n = world["psql"]("SELECT count(*) FROM drill_orders", "drill_restore")
+    n = world["psql"]("SELECT count(*) FROM drill_rows", "drill_restore")
     assert n == "500"
     # Redis: decrypt + gunzip, start a NEW redis with that RDB, read the key back
     rdb = gzip.decompress(_dec(world, glob.glob(d + "redis-*.enc")[0]))

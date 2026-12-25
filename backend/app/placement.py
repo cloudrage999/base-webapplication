@@ -19,11 +19,11 @@ HOW
   `<slot>.<user_id>.<random>`; nginx maps the slot straight to an upstream
   (`slot_1`..`slot_N`), so there is NO per-request Redis lookup and no nginx reload.
 * Invariant kept: every token of one user goes to the same slot while that user is
-  "placed" (live hub session, or sticky assignment), so a second browser still
-  reaches the process that owns the hub session.
-* Selection: (1) the slot that already owns a live hub session of this user,
+  "placed" (a live long-lived session such as a remote terminal, or a sticky assignment), so a second browser still
+  reaches the process that owns that session.
+* Selection: (1) the slot that already owns a live session of this user,
   (2) the user's sticky slot if it is still alive, (3) otherwise the live,
-  non-draining slot with the lowest load (live hub sessions + recent reservations,
+  non-draining slot with the lowest load (live sessions + recent reservations,
   ties broken by event-loop lag, then randomly).
 * Draining: `SADD placement:drain <slot>` stops NEW placements on a slot while its
   existing users keep working, so one backend can be restarted at a time.
@@ -147,7 +147,7 @@ for i = 6, #ARGV do
   end
 end
 if n == 0 then return -1 end
--- (1) a live hub session for this user pins them
+-- (1) a live session of this user pins them
 for i = 6, #ARGV do
   local hb = live[ARGV[i]]
   if hb and hb.uids then

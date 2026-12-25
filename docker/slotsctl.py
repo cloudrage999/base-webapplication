@@ -9,7 +9,7 @@
                                           watch the live placement heartbeats and (with --apply) grow or shrink N
                                           with draining; without --apply it only prints what it would do
 
-Why slots at all: a user's hub sockets live in one backend process, so nginx pins a user to a slot (see nginx.conf).
+Why slots at all: a user's long-lived sessions (WebSockets, remote terminals) live in one backend process, so nginx pins a user to a slot (see nginx.conf).
 Capacity therefore grows by adding slots. Hand-editing five files per slot was the "why 4, why not 8?" problem: now
 `set N` regenerates the marked regions (`>>> slots:*` ... `<<< slots:*`) of docker-compose.yml, nginx.conf,
 prometheus.yml and docker-compose.override.yml, keeps PLACEMENT_SLOTS in sync and raises Postgres max_connections so

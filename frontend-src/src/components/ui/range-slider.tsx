@@ -2,7 +2,7 @@ import { useCallback, useRef } from 'react'
 import type { KeyboardEvent, PointerEvent as ReactPointerEvent } from 'react'
 
 interface RangeSliderProps {
-  /** Lowest value the track can represent (e.g. the instrument's min price). NOT the current selection. */
+  /** Lowest value the track can represent (e.g. the smallest allowed value). NOT the current selection. */
   min: number
   /** Highest value the track can represent. */
   max: number
@@ -27,12 +27,12 @@ function stepDecimals(step: number): number {
 // A genuine two-thumb range slider, driven by pointer events on ONE track
 // instead of two stacked native <input type="range"> elements.
 //
-// Why this replaced the stacked-inputs version (Generate Orders bug report:
-// "end-to-left drag is broken, the slider does not move"):
+// Why this replaced the stacked-inputs version (an end-to-left drag did not move
+// the slider):
 //   1. The old component's min/max were computed from the current lo/hi by the
 //      caller, so the thumbs always sat on the track's two ends and any drag
 //      immediately redefined the track -- the thumb you were dragging snapped
-//      back. The track range is now an explicit prop (the instrument's bounds),
+//      back. The track range is now an explicit prop (the allowed bounds),
 //      independent of the selected sub-range.
 //   2. With two stacked inputs, when both thumbs sit on the same value only the
 //      top one can be grabbed, and it was clamped against the other, so it

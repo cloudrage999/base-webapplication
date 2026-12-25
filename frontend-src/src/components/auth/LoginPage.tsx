@@ -2,7 +2,7 @@ import { BrandName } from '@/components/BrandName'
 import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { m } from 'motion/react'
-import { Activity, ArrowLeft, LogIn, Lock, RefreshCw, ShieldAlert, ShieldCheck, Timer, TrendingUp, User } from 'lucide-react'
+import { ArrowLeft, LogIn, Lock, RefreshCw, ShieldAlert, ShieldCheck, Timer, User } from 'lucide-react'
 import { forceMode } from '@/store/theme'
 import { apiFetch, ApiError } from '@/lib/api'
 import { useAuthStore } from '@/store/auth'
@@ -14,6 +14,8 @@ import { ForcedPasswordChangeDialog } from './ForcedPasswordChangeDialog'
 import { CodeInput, MfaEnrollDialog } from './MfaSetup'
 import type { CaptchaConfig, LoginResponse, SimpleCaptchaChallenge } from '@/types/api'
 import { PRODUCT } from '@/app/product'
+
+const ProductIcon = PRODUCT.icon
 
 // "Remember me" remembers the USERNAME only. The password used to be stored in clear text in localStorage
 // (anything that can run JS on this origin could read every saved login); the architecture review flagged it,
@@ -315,28 +317,11 @@ export function LoginPage() {
   // screen looks identical whatever theme the main app was left in.
   return (
     <div className={`login-stage scheme-light ${isDark ? '' : 'login-light'} relative flex min-h-screen items-center justify-center overflow-hidden p-4`}>
-      {/* animated aurora + grid + drifting price line */}
+      {/* animated aurora + grid */}
       <div className="login-orb login-orb-a" />
       <div className="login-orb login-orb-b" />
       <div className="login-orb login-orb-c" />
       <div className="login-grid" />
-      <svg className="login-line" viewBox="0 0 1200 300" preserveAspectRatio="none" aria-hidden>
-        <defs>
-          <linearGradient id="loginLineGrad" x1="0" x2="1">
-            <stop offset="0" stopColor="#38bdf8" stopOpacity="0" />
-            <stop offset="0.5" stopColor="#c084fc" stopOpacity="0.9" />
-            <stop offset="1" stopColor="#f472b6" stopOpacity="0" />
-          </linearGradient>
-        </defs>
-        <path
-          d="M0 220 L80 190 L150 205 L230 140 L310 165 L400 90 L480 130 L570 70 L650 110 L740 55 L830 95 L920 40 L1010 80 L1100 30 L1200 60"
-          fill="none"
-          stroke="url(#loginLineGrad)"
-          strokeWidth="3"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      </svg>
 
       <m.div
         initial={{ opacity: 0, y: 24, scale: 0.97 }}
@@ -352,13 +337,13 @@ export function LoginPage() {
             className="mb-7 flex flex-col items-center text-center"
           >
             <div className="login-logo mb-4 flex h-16 w-16 items-center justify-center rounded-2xl">
-              <TrendingUp className="h-8 w-8 text-white" />
+              <ProductIcon className="h-8 w-8 text-white" />
             </div>
             <h1 className="bg-gradient-to-r from-sky-300 via-violet-300 to-pink-300 bg-clip-text text-3xl font-extrabold tracking-tight text-transparent">
               <BrandName plain />
             </h1>
             <p className="mt-1.5 flex items-center gap-1.5 text-sm text-slate-300/80">
-              <Activity className="h-3.5 w-3.5 text-emerald-400" /> Sign in to your simulation workspace
+              {PRODUCT.tagline}
             </p>
           </m.div>
 

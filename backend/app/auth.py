@@ -19,7 +19,7 @@ logger = logging.getLogger(__name__)
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
 security = HTTPBearer()
-redis_client: Optional[redis.Redis] = None        # DATA plane: orders, stats, batch files, market-view cache
+redis_client: Optional[redis.Redis] = None        # DATA plane: caches and high-rate product data
 control_redis: Optional[redis.Redis] = None       # CONTROL plane: sessions, tickets, placement, login gate, captcha, config sync, chat push
 
 
@@ -47,30 +47,9 @@ async def init_redis():
         redis_url = settings.REDIS_URL
 
     try:
-        # SCALABILITY (2026-08, multi-user audit): Redis is the hottest
-        # shared resource in this app by far -- every order send, stats
-        # update, session lookup, and websocket auth check goes through
-        # it, for every user. redis.from_url() without max_connections
-        # defaults to an UNBOUNDED pool -- functionally fine most of the
-        # time, but under a burst of concurrent activity (many users
-        # firing fast bulk sends at once) it can grow connections
-        # unpredictably, which is the opposite of what you want when
-        # you have deliberately given this deployment generous resources
-        # and want its behavior to stay predictable under load.
-        #
-        # RAISED to 500 from an initial 200 (2026-09): 200 turned out to
-        # be too low against a PRE-EXISTING pattern elsewhere in this app
-        # (MMTPManager.on_response spawns one unbounded asyncio task per
-        # incoming hub response, no concurrency cap) -- during a fast bulk
-        # send, response bursts of hundreds+ within a short window could
-        # exceed 200 concurrent Redis operations, and this client raises
-        # ConnectionError immediately rather than queuing once the cap is
-        # hit. Real fix for THAT is the semaphore now added around
-        # MMTPManager._handle_response (bounds concurrent Redis-touching
-        # work to 100 regardless of burst size) -- this higher ceiling is
-        # the backstop behind it, covering everything else concurrently
-        # sharing this same pool (every other user's activity, market
-        # view polling, etc.), not the primary defense by itself.
+        # The pool is bounded (redis.from_url() alone would grow it without limit under a burst). The default of 500
+        # leaves headroom for every concurrent user's activity sharing this pool; the client raises ConnectionError
+        # rather than queueing once the cap is hit, so callers that fan out must bound their own concurrency.
         # Raise further via REDIS_MAX_CONNECTIONS in the environment if
         # 500 concurrent connections ever isn't enough for your real
         # user count.
@@ -95,7 +74,7 @@ async def init_redis():
                 inject_password(ctl_url, settings.REDIS_PASSWORD), decode_responses=True, max_connections=int(os.getenv("CONTROL_REDIS_MAX_CONNECTIONS", "200")),
                 timeout=float(os.getenv("CONTROL_REDIS_POOL_WAIT_S", "2")), socket_timeout=2.0, socket_connect_timeout=2.0, health_check_interval=15))
             await control_redis.ping()
-            print("Control-plane Redis connected (sessions / placement / login gate are separate from order data)")
+            print("Control-plane Redis connected (sessions / placement / login gate are separate from product data)")
         except Exception as e:
             print(f"Control-plane Redis connection failed ({e}); falling back to the data Redis")
             control_redis = None
@@ -121,8 +100,8 @@ async def hash_password(password: str) -> str:
     used to, blocks that ONE shared event loop for the FULL bcrypt
     duration on every single login, password change, admin password
     reset, and user creation -- freezing every other concurrently
-    connected user's real-time activity (order sends, incoming responses,
-    WebSocket pushes) for that entire window, not just the one request
+    connected user's real-time activity (requests, WebSocket pushes) for
+    that entire window, not just the one request
     doing the hashing. With several users active at once, this alone
     reproduces "everything gets slow when another user logs in" almost
     exactly as reported, independent of anything else in the app.
@@ -215,7 +194,7 @@ async def create_token(user_id: int, username: str, role: str, must_change_passw
             logger.warning("single-session revoke failed", exc_info=True)
     # "<user_id>.<random>": the numeric prefix is what nginx hashes on
     # (see nginx.conf "ROUTING KEY = USER") so all of a user's tokens reach
-    # the same backend process, which is where their hub sockets live.
+    # the same backend process, which is where their long-lived sessions (WebSockets, remote terminals) live.
     # PLACEMENT (2026-10): when load-aware placement is on, the token is
     # "<slot>.<user_id>.<random>" and nginx routes by the slot; otherwise (or if no
     # backend heartbeat is visible) the legacy "<user_id>.<random>" form is issued

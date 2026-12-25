@@ -71,7 +71,7 @@ _cache_ts: Dict[str, float] = {}
 # With several backends each process has its own cache.  A save used to clear only the saving process's copy, the
 # others served the old value for up to DEFAULT_CACHE_TTL.  Now every save bumps a counter + a per-key version in Redis;
 # every backend notices within ~1 s (watch()), reloads the changed keys from the database and runs the change hooks
-# (e.g. reconnect Kafka).  `seen_report()` lets the admin check that every backend really holds the same values.
+# (e.g. reconnect a client).  `seen_report()` lets the admin check that every backend really holds the same values.
 _VERSION_KEY = "app_config:version"
 _KEYVER_KEY = "app_config:key_versions"
 _SEEN_PREFIX = "app_config:seen:"
@@ -225,17 +225,10 @@ DESCRIPTION_MAX_LEN = 255
 def _db_description(meta: Dict[str, Any]) -> str:
     """REGISTRY description trimmed to what the column can hold.
 
-    BUG FIX (2026-10, the "Failed to update configuration / HTTP 500" in
-    Configuration -> System Configuration): three registry descriptions are
-    longer than the VARCHAR(255) column -- MARKET_VIEW_SUMMARY_POLL_SECONDS
-    (436 chars), MMTP_WINDOW_SIZE (330) and MMTP_START_WITH_NEXT_MESSAGE
-    (304). set_config() copied the full text into the INSERT, so PostgreSQL
-    rejected every save of those keys with "value too long for type
-    character varying(255)" (StringDataRightTruncation) -- before it even
-    looked for an existing row, which is why editing an already-saved key
-    failed too. The UI never reads this column back (it shows the registry's
-    full text from list_config_for_admin), so trimming what is STORED loses
-    nothing.
+    A registry description can be longer than the VARCHAR(255) column; saving
+    the full text made PostgreSQL refuse the INSERT ("value too long"). The UI
+    never reads this column back (it shows the registry's full text from
+    list_config_for_admin), so trimming what is STORED loses nothing.
     """
     text = meta.get("description") or ""
     if len(text) <= DESCRIPTION_MAX_LEN:

@@ -63,7 +63,7 @@ const idle = (fn: () => void) => {
 }
 
 /** Memoised tab body: switching tabs re-renders the shell, but a tab whose props did not change is skipped entirely
- *  (before, every mounted tab - Orders, Logs, Admin... - re-rendered on every sidebar click, which is what made it feel slow). */
+ *  (before, every mounted tab - Logs, Admin... - re-rendered on every sidebar click, which is what made it feel slow). */
 // Loaded on first use, not at start-up (they are not needed for the first screen): the Personalise panel, the guided tour
 // and the pointer trail (off by default). Each stays mounted after its first opening.
 const PersonalizePanel = lazy(() => import('@/components/personalize/PersonalizePanel').then((m) => ({ default: m.PersonalizePanel })))
@@ -108,8 +108,8 @@ export function AppShell() {
   const role = useAuthStore((s) => s.role)
   const userId = useAuthStore((s) => s.userId)
   // tabs an administrator hid for this person (Admin Panel > Tab access); remembered per user so they never flash in on load
-  const hiddenKey = `ms.hiddenTabs.${userId ?? ''}`
-  const [hiddenTabs, setHiddenTabsRaw] = useState<string[]>(() => { try { const v = JSON.parse(localStorage.getItem(`ms.hiddenTabs.${useAuthStore.getState().userId ?? ''}`) || '[]'); return Array.isArray(v) ? v : [] } catch { return [] } })
+  const hiddenKey = `appbase.hiddenTabs.${userId ?? ''}`
+  const [hiddenTabs, setHiddenTabsRaw] = useState<string[]>(() => { try { const v = JSON.parse(localStorage.getItem(`appbase.hiddenTabs.${useAuthStore.getState().userId ?? ''}`) || '[]'); return Array.isArray(v) ? v : [] } catch { return [] } })
   const setHiddenTabs = useCallback((h: string[]) => { setHiddenTabsRaw(h); try { localStorage.setItem(hiddenKey, JSON.stringify(h)) } catch { /* kept for this visit */ } }, [hiddenKey])
   const teamUnread = useWsUnread()   // badge on the Team tab; polls every 30 s only while the window is visible
   // Survives a hard refresh (Ctrl+Shift+R): the tab you were on is restored
@@ -185,7 +185,7 @@ export function AppShell() {
     const h = (e: Event) => {
       const t = (e as CustomEvent<TabId>).detail
       if (t === 'remote') {                                   // Remote Access lives in Monitoring > Infrastructure now
-        try { localStorage.setItem('ms.sub.monitoring', 'infra'); localStorage.setItem('ms.sub.infra-view', 'remote') } catch { /* private mode */ }
+        try { localStorage.setItem('appbase.sub.monitoring', 'infra'); localStorage.setItem('appbase.sub.infra-view', 'remote') } catch { /* private mode */ }
         switchRef.current('monitoring')
         window.setTimeout(() => window.dispatchEvent(new CustomEvent('infra:view', { detail: 'remote' })), 0)
         return

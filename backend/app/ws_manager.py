@@ -25,60 +25,25 @@ logger = logging.getLogger("main")   # same logger name as before the split, so 
 # === WEBSOCKET MANAGER ===
 
 class WebSocketManager:
-    # PERFORMANCE (2026-08, item 4 follow-up -- CORRECTED after your bug
-    # report): the frontend already has a fully-built queue processor
-    # (websocket.js: responseQueue, processResponseQueue, with adaptive
-    # batch sizing and yielding) that correctly handles
-    # `{type: 'batch', messages: [...]}` -- but this backend was never
-    # actually sending that message shape, only ever one order_response
-    # per WebSocket frame. At high response rates (hub confirmed capable
-    # of ~25k/sec) that meant one full json.dumps() + one TCP frame + one
-    # browser onmessage dispatch + one JSON.parse PER RESPONSE, all pure
-    # per-message overhead independent of whatever the frontend does with
-    # the data afterward.
-    #
-    # REDESIGNED AGAIN (2026-09, real 2-user 25k/side load test -- receive
-    # throughput measured at 400-1400/s against a 6000-9000/s send rate,
-    # explicitly asked to make batching "smart"/time-based rather than a
-    # fixed count): the previous version's rule -- "flush immediately if
-    # the buffer was empty when this message arrived" -- was itself part
-    # of the problem under sustained load. Every flush clears the buffer
-    # BEFORE its network write completes, so the very next single message
-    # to arrive also sees an empty buffer and ALSO flushes immediately,
-    # racing the first flush for the connection lock rather than actually
-    # accumulating with it. Real batching only happened by the accident of
-    # how that lock contention shook out -- not a designed, predictable
-    # window.
-    #
-    # Replaced with a plain debounce: the FIRST message to land in an
-    # empty buffer schedules exactly one flush, _MICRO_BATCH_WINDOW_S
-    # later; every message that arrives before that timer fires just gets
-    # appended, and ALL of them go out together in the single flush that
-    # timer triggers. No fixed count threshold anywhere in this -- an
-    # isolated single order still only ever waits one window
-    # (_MICRO_BATCH_WINDOW_S, default 15ms -- an order of magnitude below
-    # what a human perceives as delay) before going out alone; a real
-    # flood of thousands/sec naturally fills each window with however many
-    # arrived, which is exactly the adaptive behavior asked for. This also
-    # means every message is flushed within a bounded, known time
-    # (_MICRO_BATCH_WINDOW_S) with no separate periodic safety-net loop
-    # needed -- the debounce IS the guarantee, so that loop is gone too.
-    # The per-connection asyncio.Lock is kept: a flush can still overlap
-    # with connection teardown, and it stays cheap since there's now only
-    # ever at most one flush in flight per user at a time by construction.
+    # Batching of high-rate streams: a message whose type is in BATCHABLE_TYPES is not written at once. The first one to
+    # land in an empty buffer schedules one flush _MICRO_BATCH_WINDOW_S later (default 15 ms); every batchable message
+    # that arrives before then goes out in the same frame, as {"type": "batch", "messages": [...]} (the browser client
+    # unpacks it: frontend-src/src/lib/websocket.ts). A lone message waits at most one window; a flood of thousands per
+    # second fills each window. Every other message type is control traffic and is flushed immediately, as its own frame,
+    # in its original order relative to anything queued before it. The per-connection lock keeps a flush and a
+    # disconnect from overlapping; there is at most one flush in flight per user.
     _MICRO_BATCH_WINDOW_S = float(os.getenv("WS_BATCH_WINDOW_MS", "15")) / 1000.0
 
-    # BACKPRESSURE (2026-10): the per-user buffer used to be unbounded. A stalled or very
-    # slow browser (awaiting TCP backpressure inside the flush) let it grow without limit
-    # while a bulk send kept producing responses -> memory growth in the process that
-    # also owns that user's hub sockets. Above _MAX_BUFFER (+25% slack so we trim in one
-    # pass instead of on every append) the OLDEST order_response frames are shed. Nothing
-    # authoritative is lost: counters/statistics live in Redis and the UI re-syncs from
-    # the polling endpoints; only the live animation of the shed frames is skipped.
+    # Backpressure: the per-user buffer is bounded. When a slow browser lets it grow past _MAX_BUFFER (+25 % slack, so it
+    # is trimmed in one pass), the OLDEST batchable messages are dropped, never control messages. Batchable streams must
+    # therefore be "live views" a screen can re-read from an API after a gap; dropped_total counts what was shed.
     _MAX_BUFFER = int(os.getenv("WS_MAX_BUFFER", "20000"))
 
     def __init__(self):
         self.dropped_total = 0
+        # message types that may be micro-batched and shed under backpressure; a product registers its own high-rate
+        # stream types (e.g. websocket_manager.BATCHABLE_TYPES.add("terminal_output")). Empty: everything is sent at once.
+        self.BATCHABLE_TYPES: set = set()
         # user key -> every live socket of that user (same account open in two
         # browsers/tabs). 2026-10 fix: this used to be ONE socket per user, so a
         # second login silently orphaned the first (it kept looking connected but
@@ -137,25 +102,15 @@ class WebSocketManager:
             excess = len(buf) - self._MAX_BUFFER
             kept, shed = [], 0
             for m in buf:
-                if shed < excess and m.get("type") == "order_response":
+                if shed < excess and m.get("type") in self.BATCHABLE_TYPES:
                     shed += 1
                     continue
                 kept.append(m)
             buf[:] = kept
             self.dropped_total += shed
-            logger.warning(f"WebSocket backpressure: user {key} browser too slow, shed {shed} oldest order_response frames")
-        if message.get("type") != "order_response":
-            # BUG FIX (2026-09): only order_response messages may ever be
-            # micro-batched. The frontend's `batch` handler (websocket.js)
-            # treats everything inside a batch as an order response --
-            # de-duping on msg_id/message_type -- so a bulk_send_progress /
-            # hub_connected / session_ended / etc. message that got folded
-            # into a batch was silently dropped or misrouted (visible as the
-            # "sent" counter not updating live during a bulk send). Control
-            # messages therefore go out IMMEDIATELY (no debounce wait, so
-            # progress stays snappy), and _flush_user emits them as their
-            # own plain frames, in their original order relative to any
-            # responses queued ahead of them.
+            logger.warning(f"WebSocket backpressure: user {key} browser too slow, shed {shed} oldest batchable frames")
+        if message.get("type") not in self.BATCHABLE_TYPES:
+            # control traffic: out at once, as its own frame (see the class comment)
             await self._flush_user(key)
             return True
         if not self._flush_pending.get(key):
@@ -164,11 +119,9 @@ class WebSocketManager:
         return True
 
     def send_many_to_user(self, user_id: int, messages: list) -> bool:
-        """Queue a run of order_response messages for one user in a single
-        call (one buffer extend, at most one flush timer) instead of one
-        send_to_user() coroutine per message. Only valid for order_response
-        messages -- control messages must keep using send_to_user(), which
-        flushes immediately. Returns False when the user has no live
+        """Queue a run of batchable messages (types in BATCHABLE_TYPES) for one user in a single call (one buffer extend,
+        at most one flush timer) instead of one send_to_user() coroutine per message. Control messages must keep using
+        send_to_user(), which flushes immediately. Returns False when the user has no live
         WebSocket (caller buffers for the reconnect flush)."""
         key = str(user_id)
         if key not in self.connections:
@@ -209,16 +162,16 @@ class WebSocketManager:
                     frames.append(_fast_dumps_str(run[0]))
                 else:
                     frames.append(_fast_dumps_str({"type": "batch", "messages": list(run)}))
-                logger.debug(f"sent {len(run)} order_response msg(s) to user {key}")
+                logger.debug(f"sent {len(run)} batched msg(s) to user {key}")
                 run.clear()
 
-            # Original order is preserved: a run of consecutive order_response
+            # Original order is preserved: a run of consecutive batchable
             # messages is ONE batch frame (or a bare message if just one);
             # every other message type is its own plain frame, never wrapped
             # in a batch (see send_to_user's comment).
             try:
                 for m in batch:
-                    if m.get("type") == "order_response":
+                    if m.get("type") in self.BATCHABLE_TYPES:
                         run.append(m)
                     else:
                         _close_run()

@@ -40,7 +40,7 @@ ok "TLS certificate generated for the --host address (+ localhost), key 600 (roo
 ok "backend/.env created (not shipped), mode 600" "[ -f $S/backend/.env ] && [ \"\$(stat -c %a $S/backend/.env)\" = 600 ] && ! grep -qE '^(ENCRYPTION_KEY|JWT_SECRET|DATABASE_URL)=' $S/backend/.env"
 ok "resource sizing for THIS host written (managed block), resources.conf installed from defaults" "grep -q '^# BEGIN resourcectl' $E && grep -q '^BACKEND_MEM=' $E && [ -f $S/docker/resources.conf ]"
 ok "dev .env's 1gb Redis sizing did not travel (server has its own)" "! grep -q '^REDIS_MAXMEMORY=1gb' $E"
-ok "monitoring configs, docs and manage.sh laid down, no AKHQ leftovers" "[ ! -e $S/docker/nginx-akhq-claims-auth.sh ] && [ -f $S/docker/monitoring/prometheus/alerts.yml ] && [ -x $S/manage.sh ] && { [ ! -f $KIT/SERVER-SETUP.md ] || [ -f $S/docs/SERVER-SETUP.md ]; }"
+ok "monitoring configs, docs and manage.sh laid down, no files of components the platform does not ship" "[ ! -e $S/docker/nginx-akhq-claims-auth.sh ] && [ -f $S/docker/monitoring/prometheus/alerts.yml ] && [ -x $S/manage.sh ] && { [ ! -f $KIT/SERVER-SETUP.md ] || [ -f $S/docs/SERVER-SETUP.md ]; }"
 ok "backups/ traversable by the backup container, auto/ handed to uid 10001 via the backup image" "[ \"\$(stat -c %a $S/backups)\" = 711 ] && [ -d $S/backups/auto ] && grep -q 'run --rm --network none --user 0:0 .*appbase-backup:v1.*10001:10001 /backups/auto' $FAKE_STATE.log"
 ok "APP_VERSION=v1 in .env, .deployed-version, history.log" "grep -q '^APP_VERSION=v1\$' $E && [ \"\$(cat $S/.deployed-version)\" = v1 ] && grep -q '|v1|fresh|' $S/releases/history.log"
 ok "no backup on a fresh install; migration ran BEFORE the services were switched" "! grep -q pg_dump $FAKE_STATE.log && [ \"\$(lineno ' run --rm --no-deps')\" -lt \"\$(lineno 'remove-orphans')\" ]"
@@ -95,7 +95,7 @@ ok "a test container that cannot START is reported as that (with docker's messag
 
 echo "== E. unhealthy release + automatic rollback (--yes)"
 exportv v4 || exit 1
-B="$(unb v4)"; ( cd "$B" && MS_HEALTH_TIMEOUT=4 FAKE_UNHEALTHY=v4 ./import-on-offline.sh --skip-space-check --yes ) > "$T/o.txt" 2>&1; rc=$?
+B="$(unb v4)"; ( cd "$B" && APP_HEALTH_TIMEOUT=4 FAKE_UNHEALTHY=v4 ./import-on-offline.sh --skip-space-check --yes ) > "$T/o.txt" 2>&1; rc=$?
 ok "exit non-zero" "[ $rc != 0 ]"
 ok "rolled back: APP_VERSION v2b, every application container runs v2b again" "grep -q '^APP_VERSION=v2b\$' $E && python3 -I -c \"import json,sys;c=json.load(open('$FAKE_STATE'))['containers'];sys.exit(0 if all(c[k]['image_tag'].endswith(':v2b') for k in c if c[k]['image_tag'].startswith('appbase-')) else 1)\""
 
@@ -121,7 +121,7 @@ ok "seed already contains an admin: none is created" "! grep -q reset_admin_pass
 imp s1 --dir "$S" --seed --yes
 ok "--seed on a server that already ran a deployment is refused" "[ $rc != 0 ] && grep -q 'only for a fresh install' $T/o.txt"
 
-echo "== H. LEGACY server (pre-hardening: CRLF .env with only ENCRYPTION_KEY/JWT, no secrets dir, db password 'trading123')"
+echo "== H. EXISTING server, hand-made .env (CRLF, only ENCRYPTION_KEY/JWT, no secrets dir) and a database volume"
 new_state "$T/sH.json"; L="$T/legacy"; mkdir -p "$L"
 cp -a "$P/docker" "$L/docker"; rm -rf "$L/docker/secrets" "$L/docker/resources.conf"; mkdir -p "$L/backend"; cp "$P/backend/schema.sql" "$L/backend/"; echo 'X=1' > "$L/backend/.env"
 printf 'ENCRYPTION_KEY=%s\r\nJWT_SECRET=LEGACYJWT\r\n' "$DEV_KEY2" > "$L/docker/.env"
@@ -138,11 +138,14 @@ S["containers"]["c_postgres"] = {"name": "appbase-postgres", "image_tag": "postg
 json.dump(S, open(st, "w"))
 PY
 exportv l1 --first-install || exit 1
-imp l1 --rotate-db-password --yes
+imp l1 --yes
+ok "a database volume without its password in docker/.env: refused, with what to do, nothing switched" "[ $rc != 0 ] && grep -q 'has no POSTGRES_PASSWORD' $T/o.txt && ! grep -q '^APP_VERSION=l1' $L/docker/.env"
+printf 'POSTGRES_PASSWORD=%s\r\n' "$(printf 'p%.0s' $(seq 40))" >> "$L/docker/.env"        # the operator restores the volume's password
+imp l1 --yes
 ok "exit 0 and installed into the EXISTING folder (found via container labels)" "[ $rc = 0 ] && grep -q '^APP_VERSION=l1\$' $L/docker/.env && [ ! -d $T/home/appbase ]"
 [ "$rc" = 0 ] || sed 's/^/      | /' "$T/o.txt" | tail -n 25
 ok "CRLF removed from the old .env; its ENCRYPTION_KEY kept (stored credentials stay readable); no CR leaked into secrets/" "! grep -q \$'\\r' $L/docker/.env && grep -q '^ENCRYPTION_KEY=$DEV_KEY2\$' $L/docker/.env && [ \"\$(cat $L/docker/secrets/encryption_key)\" = '$DEV_KEY2' ] && ! grep -qa \$'\\r' $L/docker/secrets/*"
-ok "volume existed -> bootstrap kept the legacy db password so the data stays reachable, then the rotation replaced it" "grep -q \"ALTER USER postgres PASSWORD\" $FAKE_STATE.log && ! grep -q '^POSTGRES_PASSWORD=trading123' $L/docker/.env && grep -qE '^POSTGRES_PASSWORD=[0-9a-f]{64}\$' $L/docker/.env"
+ok "the database password the operator gave is kept (never regenerated for an existing volume)" "grep -qE '^POSTGRES_PASSWORD=p{40}\$' $L/docker/.env && [ \"\$(cat $L/docker/secrets/postgres_password)\" = \"\$(printf 'p%.0s' \$(seq 40))\" ]"
 ok "legacy image tagged so there is something to roll back to; previous-version recorded" "fake_images | tr ' ' '\\n' | grep -q '^appbase-backend:legacy-' && grep -q '^legacy-' $L/.previous-version"
 ok "old data: pre-update backup taken, no admin forced on an existing user table" "ls $L/backups/pre-l1_*.dump >/dev/null 2>&1 && ! grep -q reset_admin_password.py $FAKE_STATE.log"
 ok "existing server without a sizing block: resources.conf installed, sizing NOT applied silently, operator told how" "[ -f $L/docker/resources.conf ] && ! grep -q '^# BEGIN resourcectl' $L/docker/.env && grep -q 'no resource sizing block' $T/o.txt"
@@ -176,33 +179,33 @@ echo "== J. preflight installed, resource plan for this stack"
 B="$(unb r1)"; ( cd "$B" && ./import-on-offline.sh --dir "$T/srvJ" --yes --skip-preflight ) > "$T/o.txt" 2>&1; rc=$?
 [ $rc = 0 ] || tail -8 "$T/o.txt"; ok "fresh install exits 0" "[ $rc = 0 ]"
 ok "preflight-check.sh installed next to manage.sh" "[ -x $T/srvJ/preflight-check.sh ]"
-ok "the importer no longer talks about hubd / Redpanda" "! grep -qiE 'hubd|redpanda|kafka' $T/o.txt"
+ok "the importer mentions no message broker or gateway daemon the platform does not ship" "! grep -qiE 'hubd|redpanda|kafka' $T/o.txt"
 ( cd "$T/srvJ/docker" && HOST_RAM_MB=16384 HOST_CPUS=8 NO_RECREATE=1 ./resourcectl.sh plan ) > "$T/o.txt" 2>&1
 ok "resourcectl sizes the backends, Postgres, Redis and the desktop gateway, nothing of the old stack" "grep -q '^BACKEND_MEM=' $T/o.txt && grep -q '^GUACD_MEM=' $T/o.txt && grep -q '^POSTGRES_MEM=' $T/o.txt && ! grep -qE 'REDPANDA|AKHQ|RESPD|MMTP' $T/o.txt"
 
 echo "== K. one-shot containers (guacd-init) end 'exited'; exit 0 is success, non-zero is a failure"
 new_state "$T/sK2.json"
-B="$(unb r1)"; ( cd "$B" && MS_HEALTH_TIMEOUT=6 ./import-on-offline.sh --dir "$T/srvK2" --yes --skip-preflight ) > "$T/o.txt" 2>&1; rc=$?
+B="$(unb r1)"; ( cd "$B" && APP_HEALTH_TIMEOUT=6 ./import-on-offline.sh --dir "$T/srvK2" --yes --skip-preflight ) > "$T/o.txt" 2>&1; rc=$?
 [ $rc = 0 ] || tail -8 "$T/o.txt"
 ok "an exited one-shot job with exit code 0 does not fail the install" "[ $rc = 0 ] && ! grep -q 'guacd-init(exited' $T/o.txt"
 new_state "$T/sK3.json"
-B="$(unb r1)"; ( cd "$B" && FAKE_ONESHOT_EXIT=1 MS_HEALTH_TIMEOUT=4 ./import-on-offline.sh --dir "$T/srvK3" --yes --skip-preflight ) > "$T/o.txt" 2>&1; rc=$?
+B="$(unb r1)"; ( cd "$B" && FAKE_ONESHOT_EXIT=1 APP_HEALTH_TIMEOUT=4 ./import-on-offline.sh --dir "$T/srvK3" --yes --skip-preflight ) > "$T/o.txt" 2>&1; rc=$?
 ok "a one-shot job that exited NON-zero still fails the install" "[ $rc != 0 ] && grep -q 'guacd-init(exited-failed)' $T/o.txt"
 
 echo "== L. update when backups/ belongs to another uid (chmod not permitted) must not abort"
 mkdir -p "$T/shimc"; printf '#!/bin/sh\nfor a in "$@"; do case "$a" in */backups|*/backups/auto) echo "chmod: changing permissions of $a: Operation not permitted" >&2; exit 1;; esac; done\nexec /bin/chmod "$@"\n' > "$T/shimc/chmod"; chmod +x "$T/shimc/chmod"
 new_state "$T/sL.json"
-B="$(unb r1)"; ( cd "$B" && PATH="$T/shimc:$PATH" MS_HEALTH_TIMEOUT=6 ./import-on-offline.sh --dir "$T/srvL2" --yes --skip-preflight ) > "$T/o.txt" 2>&1; rc=$?
+B="$(unb r1)"; ( cd "$B" && PATH="$T/shimc:$PATH" APP_HEALTH_TIMEOUT=6 ./import-on-offline.sh --dir "$T/srvL2" --yes --skip-preflight ) > "$T/o.txt" 2>&1; rc=$?
 [ $rc = 0 ] || tail -6 "$T/o.txt"
 ok "an update still succeeds when chmod on backups/ is refused" "[ $rc = 0 ] && ! grep -q 'Operation not permitted' $T/o.txt"
 
 echo "== M. a slow start is waited for; the optional desktop gateway (guacd) only warns, never rolls back"
 new_state "$T/sM1.json"
-B="$(unb r1)"; ( cd "$B" && FAKE_SLOW=backend_1:3 MS_HEALTH_TIMEOUT=3 MS_HEALTH_GRACE=60 ./import-on-offline.sh --dir "$T/srvM1" --yes --skip-preflight ) > "$T/o.txt" 2>&1; rc=$?
+B="$(unb r1)"; ( cd "$B" && FAKE_SLOW=backend_1:3 APP_HEALTH_TIMEOUT=3 APP_HEALTH_GRACE=60 ./import-on-offline.sh --dir "$T/srvM1" --yes --skip-preflight ) > "$T/o.txt" 2>&1; rc=$?
 [ $rc = 0 ] || tail -8 "$T/o.txt"
 ok "a backend still 'starting' at the timeout gets the grace period and the install succeeds" "[ $rc = 0 ] && grep -q 'still starting after 3s' $T/o.txt && ! grep -qi 'roll back' $T/o.txt"
 new_state "$T/sM2.json"
-B="$(unb r1)"; ( cd "$B" && FAKE_GUACD_STATE=restarting MS_HEALTH_TIMEOUT=4 MS_HEALTH_GRACE=3 ./import-on-offline.sh --dir "$T/srvM2" --yes --skip-preflight ) > "$T/o.txt" 2>&1; rc=$?
+B="$(unb r1)"; ( cd "$B" && FAKE_GUACD_STATE=restarting APP_HEALTH_TIMEOUT=4 APP_HEALTH_GRACE=3 ./import-on-offline.sh --dir "$T/srvM2" --yes --skip-preflight ) > "$T/o.txt" 2>&1; rc=$?
 [ $rc = 0 ] || tail -8 "$T/o.txt"
 ok "guacd not up: the install still succeeds, with a warning naming it, and no rollback" "[ $rc = 0 ] && grep -q 'guacd(restarting)' $T/o.txt && grep -q 'works without it' $T/o.txt && ! grep -qi 'roll back' $T/o.txt"
 

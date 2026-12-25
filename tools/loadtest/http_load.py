@@ -65,7 +65,7 @@ def rss_mb(pid):
 async def ensure_accounts(n, password):
     import asyncpg
     from passlib.context import CryptContext
-    url = os.environ.get("DATABASE_URL", "postgresql://trading:trading@127.0.0.1:5432/app_db").replace("+asyncpg", "")
+    url = os.environ.get("DATABASE_URL", "postgresql://app:app@127.0.0.1:5432/app_db").replace("+asyncpg", "")
     c = await asyncpg.connect(url)
     have = await c.fetchval("SELECT COUNT(*) FROM users WHERE username LIKE 'lt\\_%'")
     if have < n:
