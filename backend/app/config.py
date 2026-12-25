@@ -57,14 +57,14 @@ class Settings:
     DATABASE_URL: str = inject_password(
         os.getenv("DATABASE_URL", "postgresql+asyncpg://postgres@postgres:5432/app_db"
                   if read_secret("POSTGRES_PASSWORD") else
-                  "postgresql+asyncpg://postgres:trading123@postgres:5432/app_db"),
+                  "postgresql+asyncpg://postgres:change-me@postgres:5432/app_db"),   # development only: refused outside it
         read_secret("POSTGRES_PASSWORD"))
 
     # Fallback only -- see app_config.get_config("REDIS_URL")
     REDIS_PASSWORD: str = read_secret("REDIS_PASSWORD")
     REDIS_URL: str = inject_password(os.getenv("REDIS_URL", "redis://redis:6379/0"), read_secret("REDIS_PASSWORD"))
 
-    # Security - Encryption key for hub/DB/app_config credentials (bootstrap secret)
+    # Security - Encryption key for credentials stored in the database (bootstrap secret)
     ENCRYPTION_KEY: str = read_secret("ENCRYPTION_KEY")
 
     # DEPRECATED / UNUSED (2026-10 audit): session tokens are opaque random strings
@@ -85,8 +85,8 @@ class Settings:
         if self.is_production or os.getenv("REQUIRE_SECRETS", "0") == "1":
             if not self.ENCRYPTION_KEY:
                 problems.append("ENCRYPTION_KEY is not set (generate one: python -c \"from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())\")")
-            if "trading123" in self.DATABASE_URL:
-                problems.append("DATABASE_URL still contains the shipped default password 'trading123'")
+            if ":change-me@" in self.DATABASE_URL:
+                problems.append("DATABASE_URL has no real password: set POSTGRES_PASSWORD (docker/bootstrap-secrets.sh does it)")
         if problems:
             raise RuntimeError("Refusing to start with an insecure configuration:\n  - " + "\n  - ".join(problems))
 

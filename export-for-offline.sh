@@ -24,7 +24,7 @@
 # SECRETS: a normal bundle contains NONE. The server generates its own passwords, tokens and
 # encryption key the first time (docker/bootstrap-secrets.sh) and keeps them forever. The only secrets
 # that can travel are the ones you ask for explicitly:
-#   --with-data   ships ENCRYPTION_KEY (stored hub/DB credentials in the dump are encrypted with it)
+#   --with-data   ships ENCRYPTION_KEY (stored server and database credentials in the dump are encrypted with it)
 #   --with-state  ships docker/certs (TLS private key!) and backend/.env (secret-looking keys removed)
 # Such a bundle is written with mode 600 -- treat it like a password file and delete it after the install.
 # docker/.env itself (database/redis/grafana passwords, tokens) NEVER leaves this machine.
@@ -53,15 +53,15 @@
 #   EXTRA_RELEASE_FILES="path ..."           more project-relative files/dirs that are release-managed
 #   ALLOW_UNSHIPPED=1                        only warn (do not fail) when compose reads a host path that is not shipped
 #   KEEP_PARTIAL=1                           keep the half-built bundle directory when the export fails
-#   MS_PGUSER / MS_PGDB                      postgres user / database for --with-data (postgres / app_db)
+#   APP_PGUSER / APP_PGDB                      postgres user / database for --with-data (postgres / app_db)
 
 set -Eeuo pipefail
 
 BUNDLE_FORMAT=2
 COMPOSE_FILE="${COMPOSE_FILE:-docker/docker-compose.yml}"
 FRONTEND_DIR="${FRONTEND_DIR:-frontend-src}"
-PGUSER_="${MS_PGUSER:-postgres}"
-PGDB_="${MS_PGDB:-app_db}"
+PGUSER_="${APP_PGUSER:-postgres}"
+PGDB_="${APP_PGDB:-app_db}"
 FULL_IMAGES=0; WITH_STATE=0; WITH_DATA=0; SKIP_BUILD=0; VERSION=""; OUT_BASE=""
 
 # Overwritten by the importer on every update (files or whole directories, relative to the project root).
@@ -86,9 +86,9 @@ RELEASE_PATHS=(
     docker/monitoring
     backend/schema.sql
 )
-# Documentation travels with the bundle so the offline server has it: the guides as PDF
-# (installed under <DIR>/docs/en; the .docx sources stay in the repository).
-DOC_FILES=(docs/en/*_EN.pdf)
+# Documentation travels with the bundle so the offline server has it: the Markdown guides, the decision
+# records and their pictures (installed under <DIR>/docs).
+DOC_FILES=(README.md docs/*.md docs/adr/*.md docs/images/*.png)
 # Installed on the server only if it has no copy (after that the server's copy is the truth).
 DEFAULT_PATHS=(docker/resources.conf)
 # Created/owned by the server; compose reads them but they must never be shipped from here.
@@ -294,7 +294,7 @@ for f in "${RELEASE_PATHS[@]}" "${EXTRA[@]+"${EXTRA[@]}"}"; do
     if ship "$f" files; then note "$f"; else echo "    !! $f not found -- skipped"; fi
 done
 ndocs=0; for d in "${DOC_FILES[@]}"; do [ -f "$d" ] && ship "$d" files && ndocs=$((ndocs+1)); done
-[ "$ndocs" -gt 0 ] && note "docs: $ndocs guide PDF(s) (docs/en)" || echo "    !! no guide PDFs found under docs/en (scripts/docs/build_guides.py builds them) -- skipped"
+[ "$ndocs" -gt 0 ] && note "docs: $ndocs file(s) (README.md, docs/)" || echo "    !! no documentation found under docs/ -- skipped"
 for f in "${DEFAULT_PATHS[@]}"; do ship "$f" defaults && note "defaults: $f (installed only if missing)" || echo "    !! default file $f not found -- skipped"; done
 [ -f "$OUT_DIR/files/$COMPOSE_FILE" ] || die "$COMPOSE_FILE is not in the release file list (RELEASE_PATHS / COMPOSE_FILE mismatch)"
 for s in import-on-offline.sh manage.sh preflight-check.sh; do [ -f "$s" ] || die "$s not found next to this script (project root)"; done

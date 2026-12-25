@@ -63,7 +63,7 @@ cmd_check() {
     for n in "${NAMES[@]}"; do
         v="$(get "${VAR[$n]}")"
         [ -n "$v" ] || { echo "!! ${VAR[$n]} missing"; bad=1; continue; }
-        [ "$v" != trading123 ] || { echo "!! ${VAR[$n]} is the shipped default"; bad=1; }
+        case "$v" in change-me|changeme|password|postgres) echo "!! ${VAR[$n]} is a well-known default"; bad=1; continue ;; esac
         [ "$n" = encryption_key ] || [ "${#v}" -ge 20 ] || { echo "!! ${VAR[$n]} is shorter than 20 chars"; bad=1; }
         [ ! -f "$SDIR/$n" ] || [ "$(cat "$SDIR/$n")" = "$v" ] || { echo "!! docker/$SDIR/$n differs from .env (run render)"; bad=1; }
         [ -f "$SDIR/$n" ] || { echo "!! docker/$SDIR/$n not rendered (run render)"; bad=1; }

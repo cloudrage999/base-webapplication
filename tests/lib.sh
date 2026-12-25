@@ -26,9 +26,10 @@ mkproject() {
     cp -a "$KIT/docker/monitoring" "$KIT/docker/backup" "$KIT/docker/replica" "$P/docker/"
     cp -a "$KIT/backend/schema.sql" "$P/backend/"; cp -a "$KIT/backend/scripts" "$P/backend/"
     for d in dockerhealth; do [ -d "$KIT/tools/$d" ] && mkdir -p "$P/tools/$d" && cp "$KIT/tools/$d/Dockerfile" "$P/tools/$d/" 2>/dev/null || true; done
-    mkdir -p "$P/docs/en"   # stand-ins for the six guide PDFs (the real ones are megabytes)
-    for n in 1_Installation 2_User_Manual 3_Developer 4_Security 5_Backup 6_Complete; do echo '%PDF-1.4 stand-in' > "$P/docs/en/${n}_EN.pdf"; done
-    echo 'source' > "$P/docs/en/1_Installation_EN.docx"
+    mkdir -p "$P/docs/adr" "$P/docs/images" "$P/scripts"   # stand-ins for the guides, plus one file that must NOT ship
+    for n in INSTALL USER-GUIDE SECURITY-MODEL BACKUP-RECOVERY; do echo "# $n" > "$P/docs/$n.md"; done
+    echo '# ADR' > "$P/docs/adr/0001-stand-in.md"; printf '\x89PNG stand-in' > "$P/docs/images/login.png"
+    echo 'not shipped' > "$P/docs/notes.txt"
     cp -p "$KIT"/{export-for-offline.sh,import-on-offline.sh,manage.sh,preflight-check.sh} "$P/"
     echo '<html>dist</html>' > "$P/frontend-src/dist/index.html"
     printf 'ENCRYPTION_KEY=%s\r\nPOSTGRES_PASSWORD=DEVPGSECRET\r\nREDIS_PASSWORD=DEVREDISSECRET\r\nGRAFANA_ADMIN_PASSWORD=DEVGRAFANASECRET\r\nREDIS_MAXMEMORY=1gb\r\n' "$DEV_KEY" > "$P/docker/.env"

@@ -1,6 +1,6 @@
 """Modules reach runtime objects owned by main.py through `_main.<name>` (a late-bound proxy). A name that main.py does not
-define only fails when that code path runs -- in production, on the first response from the hub. An "unused import" cleanup
-once removed `_scn_evidence` that way and every hub response crashed. This test resolves every `_main.<name>` statically."""
+define only fails when that code path runs -- in production, the first time that path is used. An "unused import" cleanup
+can remove such a name and crash that path. This test resolves every `_main.<name>` statically."""
 import ast, glob, os, sys
 
 APP = os.path.join(os.path.dirname(__file__), "..", "app")

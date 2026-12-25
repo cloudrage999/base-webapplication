@@ -15,10 +15,9 @@ const buttonVariants = cva(
         info: 'bg-fill-info text-white shadow-card hover:bg-fill-info/90 hover:shadow-card-hover',
         success: 'bg-fill-success text-white shadow-card hover:bg-fill-success/90 hover:shadow-card-hover',
         warning: 'bg-[#b45309] text-white shadow-card hover:bg-[#92400e] hover:shadow-card-hover',
-        // The legacy "Generate Orders" call-to-action's own indigo/
-        // magenta/pink sweep -- reserved for the one primary action on a
-        // page, not everyday buttons.
-        // Blue "Parse" buttons in Order History (stand out on the grey order card AND on the green/pink/cyan response rows).
+        // Indigo / magenta / pink sweep: reserved for the one primary
+        // action on a page, not everyday buttons.
+        // Solid blue: a secondary action that must stand out on coloured rows.
         parse: 'bg-blue-600 text-white shadow-card hover:bg-blue-700 hover:shadow-card-hover',
         // Vivid gradient pairs for secondary actions (Import / Export / Advanced ...): coloured, never plain outlines.
         aqua: 'btn-neo bg-gradient-to-r from-sky-500 to-cyan-500 text-white shadow-card hover:shadow-glow',

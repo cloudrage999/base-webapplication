@@ -101,10 +101,8 @@ export default {
         'app-shell': 'linear-gradient(135deg, var(--gray-100) 0%, #e6f0ff 100%)',
         'gradient-primary': 'linear-gradient(135deg, var(--accent-from, #6d28d9) 0%, var(--accent-to, #c026d3) 100%)',
         'gradient-accent': 'linear-gradient(135deg, #0d9488 0%, #7c3aed 100%)',
-        // Rich multi-stop gradients ported from the legacy app's most
-        // colorful surfaces (Generate Orders' panel title bar, its
-        // section-header pills) -- reused across the whole app now
-        // instead of being one panel's private CSS.
+        // Rich multi-stop gradients for title bars and section-header
+        // pills, shared by the whole app.
         'gradient-hero': 'linear-gradient(120deg, #4338ca 0%, #6d28d9 35%, #db2777 75%, #ea580c 100%)',
         'gradient-blue': 'linear-gradient(90deg, #6d28d9, #0369a1)',
         'gradient-green': 'linear-gradient(90deg, #047857, #15803d)',

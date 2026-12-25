@@ -52,9 +52,9 @@ def stack():
     tmp = tempfile.mkdtemp()
     open(f"{tmp}/tinyapp.py", "w").write(APP_PY % {"app": APP})
     conf = open(os.path.join(ROOT, "docker", "nginx.conf")).read()
-    maps = conf[conf.index("map $http_authorization $bearer_token"):conf.index("limit_req_zone  $binary_remote_addr zone=akhq_zone")]
+    maps = conf[conf.index("map $http_authorization $bearer_token"):conf.index("limit_req_zone  $binary_remote_addr zone=auth_zone")]
     maps = re.sub(r"server backend_(\d):8000", lambda m: f"server 127.0.0.1:{9100 + int(m.group(1))}", maps)
-    loc = conf[conf.index("    location / {\n        set $route_key $bearer_route;"):conf.index("    # ---- Redpanda browser")]
+    loc = conf[conf.index("    location / {\n        set $route_key $bearer_route;"):conf.index("    location /internal/ { return 404; }")]
     port = free()
     ports = {1: free(), 2: free(), 3: free(), 4: free()}       # only slot 2 is ever started: 1, 3, 4 refuse connections
     for n in ports:

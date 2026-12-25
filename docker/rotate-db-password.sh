@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# rotate-db-password.sh -- replace the Postgres password (default 'trading123') on a RUNNING deployment.
+# rotate-db-password.sh -- replace the Postgres password with a new random one on a RUNNING deployment.
 #
 #   ./rotate-db-password.sh [--yes]
 #
 # 1. ALTER USER inside the running container (local socket = no old password needed)
 # 2. write the new password to docker/.env and re-render docker/secrets/
 # 3. recreate the backends (and exporters, if running) so their DATABASE_URL picks it up
-# Backends are briefly restarted: users must log in again and hub sessions are re-created.
+# Backends are briefly restarted: users must log in again and open remote sessions are closed.
 set -Eeuo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
 [ -f .env ] || { echo "!! docker/.env not found" >&2; exit 1; }

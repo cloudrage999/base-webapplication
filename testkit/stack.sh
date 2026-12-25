@@ -15,7 +15,7 @@ pg_up()   { pg_isready -h 127.0.0.1 -p 5432 -U postgres -q 2>/dev/null; }
 start_pg() {
     pg_up && return 0
     local PGB; PGB=$(ls -d /usr/lib/postgresql/*/bin 2>/dev/null | tail -1)
-    if [ -d "${PGDATA_DIR:-/tmp/pgmain}" ]; then           # the test cluster (has the trading user and data) wins over the system one
+    if [ -d "${PGDATA_DIR:-/tmp/pgmain}" ]; then           # a prepared test cluster wins over the system one
         su postgres -c "$PGB/pg_ctl -D ${PGDATA_DIR:-/tmp/pgmain} -l $LOG/pg.log -o '-k /tmp' start" >/dev/null 2>&1 \
             || "$PGB/pg_ctl" -D "${PGDATA_DIR:-/tmp/pgmain}" -l "$LOG/pg.log" -o '-k /tmp' start >/dev/null 2>&1 || true
     else
@@ -25,9 +25,9 @@ start_pg() {
     echo "!! PostgreSQL is not answering on 127.0.0.1:5432"; return 1
 }
 ensure_db() {   # a fresh database gets the schema of a fresh install (what Postgres does with schema.sql on a new volume)
-    local PSQL=(psql -h 127.0.0.1 -U trading -d postgres -qtAc); export PGPASSWORD=${PGPASSWORD:-trading}
+    local PSQL=(psql -h 127.0.0.1 -U "$KIT_PG_USER" -d postgres -qtAc); export PGPASSWORD=${PGPASSWORD:-$KIT_PG_PASSWORD}
     "${PSQL[@]}" "SELECT 1 FROM pg_database WHERE datname='$KIT_DB'" | grep -q 1 && return 0
-    "${PSQL[@]}" "CREATE DATABASE $KIT_DB" && psql -h 127.0.0.1 -U trading -d "$KIT_DB" -q -v ON_ERROR_STOP=1 -f "$REPO/backend/schema.sql" >/dev/null \
+    "${PSQL[@]}" "CREATE DATABASE $KIT_DB" && psql -h 127.0.0.1 -U "$KIT_PG_USER" -d "$KIT_DB" -q -v ON_ERROR_STOP=1 -f "$REPO/backend/schema.sql" >/dev/null \
         && echo "database $KIT_DB created from backend/schema.sql" || { echo "!! could not create $KIT_DB"; return 1; }
 }
 start_backend() {

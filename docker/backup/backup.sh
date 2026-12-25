@@ -82,7 +82,7 @@ OPEN A FILE ON ANY MACHINE THAT HAS OPENSSL (no application needed):
   printf %s 'THE-PASSPHRASE' > pass.txt
   openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -pass file:pass.txt -in pg-120000.dump.enc -out pg.dump        # then: pg_restore -d <db> pg.dump
   openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -pass file:pass.txt -in config-120000.tgz.enc | tar -tz           # list the configuration archive
-CHECK A SET:  ./manage.sh backup-verify <folder>      FULL RECOVERY ON A NEW SERVER:  docs/en/5_Backup_and_Disaster_Recovery_Guide_EN.pdf  (./manage.sh restore-all <folder>)
+CHECK A SET:  ./manage.sh backup-verify <folder>      FULL RECOVERY ON A NEW SERVER:  docs/BACKUP-RECOVERY.md  (./manage.sh restore-all <folder>)
 EOT
 }
 verify_dir() { # verify_dir <dir>: every file matches the manifest, the manifest signature is valid, every .enc decrypts
@@ -114,7 +114,7 @@ one() {  # one <tag>
         mv "$r.part" "$r"; gzip -c "$r" > "$r.gz" && rm -f "$r"   # -c: plain `gzip -f` copies owner/mode/time onto the result and fails with "Operation not permitted" on NTFS/exFAT/NFS volumes
         if enc "$r.gz"; then rdf="$(ls "$r.gz"* | head -n1)"; log "[$tag] redis ok"; else ok=0; fi
     else rm -f "$r.part"; log "[$tag] REDIS BACKUP FAILED"; ok=0; fi
-    # configuration + secrets + certificates: without ENCRYPTION_KEY the stored hub/DB credentials in the dump cannot be read, so it is part of the set.
+    # configuration + secrets + certificates: without ENCRYPTION_KEY the stored server and database credentials in the dump cannot be read, so it is part of the set.
     # The backup passphrase itself is NEVER inside (it is the key to this archive: keep it somewhere else).
     if [ -d "$CFG" ]; then
         c="$dir/config-$ts.tgz"; stage="$(mktemp -d)"

@@ -7,7 +7,6 @@ Run from the repo root. Needs bash, python3, openssl and the `docker` CLI **with
                                      # unhealthy release + rollback, refusals, manage.sh guards
     ./tests/test_transfer_flow.sh    # moving a bundle between machines: damaged packages refused
     ./tests/test_backup_layout.sh    # backup retention: age and size limits, the newest set always kept
-    ./tests/test_redpanda_switch.sh  # Redpanda canary / switch / rollback
     python3 -m pytest tests/test_dockerproxy_rules.py   # the Docker API allow-list (needs haproxy)
 
 Real-PostgreSQL drills (PostgreSQL server binaries on PATH, run as a NON-root user; no Docker):

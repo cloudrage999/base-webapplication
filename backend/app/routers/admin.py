@@ -358,9 +358,7 @@ class AppConfigUpdate(BaseModel):
 @router.get("/api/admin/config")
 async def get_system_config(current_user: dict = Depends(require_admin)):
     """Every known runtime config key with its current effective value.
-    Secret values are masked, never returned decrypted. Does NOT include
-    the per-user Oracle DB config -- that's each user's own, under
-    /api/config/db."""
+    Secret values are masked, never returned decrypted."""
     return {"config": await app_config_module.list_config_for_admin()}
 
 @router.get("/api/admin/config/verify")
@@ -395,7 +393,7 @@ async def infra_secrets_status(current_user: dict = Depends(require_admin)):
             v = ""
         visible = bool(v)
         from common_passwords import is_common_password
-        weak = visible and (len(v) < 16 or v.lower() in ("trading123", "changeme", "password", "admin") or is_common_password(v))
+        weak = visible and (len(v) < 16 or v.lower() in ("change-me", "changeme", "password", "admin") or is_common_password(v))
         out.append({"name": name, "used_by": used_by, "rotate": how, "visible": visible,
                     "source": ("docker secret file" if os.getenv(f"{name}_FILE") else "environment") if visible else "not visible to the backend",
                     "length": len(v) if visible else None, "fingerprint": hashlib.sha256(v.encode()).hexdigest()[:8] if visible else None,

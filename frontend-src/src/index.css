@@ -241,17 +241,6 @@ html[data-fx='off'] body { background-image: none; }
   html[data-fx='off'] .card-neo:hover, html[data-fx='off'] .hover-pop:hover { transform: none; box-shadow: 0 0 0 1px var(--primary); }
 }
 html[data-fx='subtle'] .card-neo::after, html[data-fx='off'] .card-neo::after { display: none; }
-/* Calm containers: big panels that hold buttons, tables and charts must not light up, glow or lift under the pointer
-   (that effect belongs to small tiles).  Wrap a screen in .scn-calm to switch it off for every card inside. */
-.scn-calm .card-neo::after { display: none; }
-@media (hover: hover) {
-  .scn-calm .card-neo:hover, .scn-calm .hover-pop:hover { transform: none; box-shadow: var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow, 0 0 #0000); }
-  .scn-calm .card-neo:not([class*='border-t-']):not(.scn-panel):hover {
-    background:
-      linear-gradient(rgb(var(--surface)), rgb(var(--surface))) padding-box,
-      linear-gradient(135deg, color-mix(in srgb, var(--accent-from, #6d28d9) 55%, transparent), color-mix(in srgb, var(--border) 90%, transparent) 38%, color-mix(in srgb, var(--accent-to, #c026d3) 45%, transparent)) border-box;
-  }
-}
 html[data-fx='off'] .card-neo:not([class*='border-t-']) { border-color: var(--border); background: rgb(var(--surface)); }
 .app-topmask {
   /* The top bar sticks to the very top of the window and this strip masks everything above and around it, so a page scrolling
@@ -371,10 +360,6 @@ input:focus, select:focus, textarea:focus {
   mask-image: radial-gradient(ellipse at center, #000 20%, transparent 75%);
   -webkit-mask-image: radial-gradient(ellipse at center, #000 20%, transparent 75%);
 }
-.login-line { position: absolute; left: 0; bottom: 8%; width: 100%; height: 34%; opacity: .55; }
-.login-line path { stroke-dasharray: 2400; stroke-dashoffset: 2400; animation: login-draw 6s ease-out .3s forwards, login-pulse 5s ease-in-out 6.3s infinite; }
-@keyframes login-draw { to { stroke-dashoffset: 0; } }
-@keyframes login-pulse { 0%,100% { opacity: .6; } 50% { opacity: 1; } }
 .login-card::before {
   content: ''; position: absolute; inset: -1.5px; border-radius: 26px; z-index: -1;
   background: conic-gradient(from var(--login-angle, 0deg), #38bdf8, #a78bfa, #f472b6, #fbbf24, #38bdf8);
@@ -430,8 +415,7 @@ input:focus, select:focus, textarea:focus {
 }
 @keyframes login-sheen { 0% { left: -60%; } 55%,100% { left: 130%; } }
 @media (prefers-reduced-motion: reduce) {
-  .login-orb, .login-card::before, .login-logo, .login-btn::after, .login-line path { animation: none !important; }
-  .login-line path { stroke-dashoffset: 0; }
+  .login-orb, .login-card::before, .login-logo, .login-btn::after { animation: none !important; }
 }
 
 /* Light variant of the login screen (used when the app theme resolves to light). */
@@ -443,7 +427,6 @@ input:focus, select:focus, textarea:focus {
     radial-gradient(1000px 700px at 90% 90%, #fce7f3 0%, transparent 55%), #f8fafc; }
 .login-light .login-orb { opacity: .28; }
 .login-light .login-grid { opacity: .35; filter: invert(1); }
-.login-light .login-line { opacity: .45; }
 .login-light .login-theme-btn { color: #334155; background: rgba(255,255,255,.7); border-color: rgba(15,23,42,.15); }
 .login-light .login-panel { background: rgba(255,255,255,.92); }
 .login-light .login-panel label, .login-light .login-panel .text-slate-200 { color: #1e293b; }
@@ -511,24 +494,13 @@ html.cursor-hidden textarea, html.cursor-hidden [contenteditable=true] { cursor:
 .reduce-motion .odo-strip, .motion-calm .odo-strip { transition-duration: .01s; }
 @media (prefers-reduced-motion: reduce) { .skeleton, .heartbeat { animation: none; } .odo-strip { transition-duration: .01s; } }
 
-/* Live order book: rows that are new / changed flash once */
+/* Rows that are new / changed flash once */
 @keyframes flash-new { from { background-color: color-mix(in srgb, var(--primary) 32%, transparent); } to { background-color: transparent; } }
 @keyframes flash-chg { from { background-color: rgba(250,204,21,.38); } to { background-color: transparent; } }
 .flash-new { animation: flash-new 1.1s ease-out; }
 .flash-chg { animation: flash-chg 1.1s ease-out; }
 .reduce-motion .flash-new, .reduce-motion .flash-chg, .motion-calm .flash-new, .motion-calm .flash-chg { animation: none; }
 
-/* ── Dashboard / Monitoring / Market View 3D art (added with the sidebar redesign) ──────────────────────────── */
-@keyframes eq-bar { 0%,100% { transform: scaleY(.35); } 50% { transform: scaleY(1); } }
-.eq-bar { transform-origin: bottom; animation: eq-bar var(--eq-d, 1.4s) ease-in-out infinite; }
-@keyframes link-flow { to { stroke-dashoffset: -30; } }
-.link-flow { animation: link-flow 1.1s steps(30) infinite; }   /* whole-pixel steps: half the repaints, same look */
-@keyframes hub-core { 0%,100% { opacity: .55; } 50% { opacity: 1; } }
-.hub-core { animation: hub-core 3.2s ease-in-out infinite; }
-@keyframes bar-rise { from { transform: scaleY(0); } to { transform: scaleY(1); } }
-.bar-rise { transform-box: fill-box; transform-origin: bottom; animation: bar-rise .7s cubic-bezier(.22,1,.36,1) both; }
-.reduce-motion .eq-bar, .reduce-motion .link-flow, .reduce-motion .hub-core, .reduce-motion .bar-rise,
-.motion-calm .eq-bar, .motion-calm .link-flow, .motion-calm .hub-core, .motion-calm .bar-rise { animation: none; }
 
 /* ── Aurora typography (redesign): Sora for headings and big numbers, Manrope for text, JetBrains Mono for figures ── */
 h1, h2, h3, h4, .font-display { font-family: theme('fontFamily.display'); letter-spacing: -0.015em; }
@@ -638,68 +610,6 @@ html[data-s-btn='solid'] .btn-neo::after, html[data-s-btn='outline'] .btn-neo::a
 html[data-s-btn='outline'] .btn-neo.bg-gradient-primary { background: transparent; color: var(--primary); border: 2px solid var(--primary); box-shadow: none; border-radius: 2px; }
 html[data-s-btn='pill'] .btn-neo.bg-gradient-primary { border-radius: 999px; padding-inline: 1.4rem; }
 
-/* Advanced generator: colourful, clearly bounded controls (scoped to .adv-ui, follows the theme colours) */
-.adv-field, .adv-ui textarea, .adv-ui select, .adv-ui input:not([type='checkbox']):not([type='radio']):not([type='file']):not([type='range']) {
-  border: 2px solid color-mix(in srgb, var(--primary) 38%, var(--border)); border-radius: 12px;
-  background: color-mix(in srgb, var(--primary) 6%, rgb(var(--surface))); font-weight: 600; transition: border-color .15s, box-shadow .15s, background .15s;
-}
-.adv-ui textarea:hover, .adv-ui select:hover, .adv-ui input:not([type='checkbox']):not([type='file']):hover { border-color: var(--primary); }
-.adv-ui textarea:focus, .adv-ui select:focus, .adv-ui input:not([type='checkbox']):not([type='file']):focus {
-  outline: none; border-color: var(--primary); background: rgb(var(--surface)); box-shadow: 0 0 0 4px color-mix(in srgb, var(--primary) 25%, transparent);
-}
-.adv-ui input[type='checkbox'] { width: 18px; height: 18px; accent-color: rgb(var(--fill-primary)); cursor: pointer; }
-.adv-ui label:has(> input[type='checkbox']) { border: 2px solid color-mix(in srgb, var(--primary) 30%, var(--border)); border-radius: 10px; padding: 6px 10px; background: color-mix(in srgb, var(--primary) 5%, transparent); font-weight: 700; }
-
-/* ===== Design Scenarios "studio" look: film strip, storyboard frames, clapperboard ===== */
-@layer components {
-  .scn-hero { position: relative; overflow: hidden; border-radius: 28px; border: 1px solid var(--border); background: rgb(var(--surface)); box-shadow: 0 24px 60px -34px color-mix(in srgb, var(--accent-from, #6d28d9) 70%, transparent); }
-  .scn-hero::before { content: ''; position: absolute; inset: 0; pointer-events: none; opacity: .9;
-    background:
-      radial-gradient(46% 90% at 6% 0%, color-mix(in srgb, var(--accent-from, #6d28d9) 30%, transparent), transparent 70%),
-      radial-gradient(40% 90% at 96% 8%, color-mix(in srgb, var(--accent-to, #c026d3) 28%, transparent), transparent 70%),
-      radial-gradient(36% 80% at 60% 120%, color-mix(in srgb, #38bdf8 22%, transparent), transparent 70%); }
-  .scn-grain { position: absolute; inset: 0; pointer-events: none; opacity: .5; mix-blend-mode: soft-light;
-    background-image: radial-gradient(circle at 1px 1px, color-mix(in srgb, var(--accent-from, #6d28d9) 40%, transparent) 1px, transparent 1.2px); background-size: 14px 14px; }
-  .scn-strip { height: 22px; position: relative; background: linear-gradient(90deg, #120a2a, #2a1250 50%, #120a2a); }
-  .scn-strip::after { content: ''; position: absolute; inset: 5px 0; background-image: repeating-linear-gradient(90deg, rgba(255,255,255,.88) 0 12px, transparent 12px 26px); border-radius: 3px; -webkit-mask: linear-gradient(#000, #000); opacity: .85; animation: scn-strip 24s steps(26) infinite;   /* 1 px a step: looks the same, repaints ~1/s instead of every frame */ background-size: 26px 100%; }
-  .scn-strip.thin { height: 10px; } .scn-strip.thin::after { inset: 2px 0; background-image: repeating-linear-gradient(90deg, rgba(255,255,255,.8) 0 6px, transparent 6px 14px); background-size: 14px 100%; }
-  @keyframes scn-strip { to { background-position: 26px 0; } }
-  @keyframes scn-clap { 0%, 62%, 100% { transform: rotate(-8deg); } 70% { transform: rotate(0deg); } 76% { transform: rotate(-12deg); } 82% { transform: rotate(0deg); } }
-  @keyframes scn-float { 0%, 100% { transform: translateY(0) rotate(0); } 50% { transform: translateY(-8px) rotate(4deg); } }
-  @keyframes scn-dash { to { stroke-dashoffset: -28; } }
-  @keyframes scn-rec { 0%, 100% { box-shadow: 0 0 0 0 rgba(239,68,68,.55); } 60% { box-shadow: 0 0 0 9px rgba(239,68,68,0); } }
-  @keyframes scn-spin { to { transform: rotate(360deg); } }
-  .scn-clapper-top { transform: rotate(-8deg); transform-origin: 8% 100%; animation: scn-clap 6s ease-in-out infinite; }
-  .scn-float { animation: scn-float 7s ease-in-out infinite; }
-  .scn-reel { animation: scn-spin 40s linear infinite; }
-  .scn-rec-dot { animation: scn-rec 1.8s ease-out infinite; }
-  .scn-flow path { stroke-dasharray: 5 9; animation: scn-dash 1.4s steps(28) infinite;   /* whole-pixel steps: a third of the repaints */ }
-  .reduce-motion .scn-strip::after, .reduce-motion .scn-clapper-top, .reduce-motion .scn-float, .reduce-motion .scn-reel, .reduce-motion .scn-rec-dot, .reduce-motion .scn-flow path,
-  html[data-fx='off'] .scn-strip::after, html[data-fx='off'] .scn-clapper-top, html[data-fx='off'] .scn-float, html[data-fx='off'] .scn-reel, html[data-fx='off'] .scn-rec-dot, html[data-fx='off'] .scn-flow path { animation: none; }
-  .scn-title { font-family: ui-serif, 'Iowan Old Style', 'Palatino Linotype', Georgia, 'Times New Roman', serif; letter-spacing: -.02em; }
-  .scn-title em { font-style: italic; background: linear-gradient(100deg, var(--accent-from, #6d28d9), var(--accent-to, #c026d3) 60%, #f59e0b); -webkit-background-clip: text; background-clip: text; color: transparent; padding-inline-end: .06em; }
-  /* storyboard frame: viewfinder corners */
-  .scn-frame { position: relative; border-radius: 18px; background: rgb(var(--surface) / .78); backdrop-filter: blur(6px); border: 1px solid color-mix(in srgb, var(--frame, #8b5cf6) 40%, var(--border)); transition: transform .22s cubic-bezier(.2,.8,.2,1), box-shadow .22s ease; }
-  .scn-frame:hover { transform: none; box-shadow: 0 16px 30px -18px var(--frame, #8b5cf6); }
-  .scn-frame i { position: absolute; width: 14px; height: 14px; border: 2.5px solid var(--frame, #8b5cf6); opacity: .9; }
-  .scn-frame i:nth-of-type(1) { top: 6px; inset-inline-start: 6px; border-inline-end: 0; border-bottom: 0; border-start-start-radius: 6px; }
-  .scn-frame i:nth-of-type(2) { top: 6px; inset-inline-end: 6px; border-inline-start: 0; border-bottom: 0; border-start-end-radius: 6px; }
-  .scn-frame i:nth-of-type(3) { bottom: 6px; inset-inline-start: 6px; border-inline-end: 0; border-top: 0; border-end-start-radius: 6px; }
-  .scn-frame i:nth-of-type(4) { bottom: 6px; inset-inline-end: 6px; border-inline-start: 0; border-top: 0; border-end-end-radius: 6px; }
-  /* ticket-shaped stat chips */
-  .scn-ticket { position: relative; border-radius: 14px; padding: 6px 16px; background: rgb(var(--surface) / .82); border: 1px dashed color-mix(in srgb, var(--accent-from, #6d28d9) 45%, var(--border)); backdrop-filter: blur(4px); }
-  .scn-ticket::before, .scn-ticket::after { content: ''; position: absolute; top: 50%; width: 10px; height: 10px; margin-top: -5px; border-radius: 50%; background: rgb(var(--surface)); border: 1px dashed color-mix(in srgb, var(--accent-from, #6d28d9) 45%, var(--border)); }
-  .scn-ticket::before { inset-inline-start: -6px; } .scn-ticket::after { inset-inline-end: -6px; }
-  /* panels */
-  .scn-panel { position: relative; overflow: hidden; border-radius: 24px; border: 1px solid var(--border); background: rgb(var(--surface)); box-shadow: 0 18px 44px -32px color-mix(in srgb, var(--accent-from, #6d28d9) 65%, transparent); }
-  .scn-panel::after { content: ''; position: absolute; inset-inline-end: -60px; bottom: -60px; width: 220px; height: 220px; border-radius: 50%; pointer-events: none; opacity: .35;
-    background: radial-gradient(circle, color-mix(in srgb, var(--accent-to, #c026d3) 35%, transparent), transparent 70%); }
-  .scn-poster { position: relative; border-radius: 18px; overflow: hidden; transition: transform .2s cubic-bezier(.2,.8,.2,1), box-shadow .2s; }
-  .scn-poster:hover { background-color: color-mix(in srgb, var(--poster, #8b5cf6) 9%, rgb(var(--surface))); }
-  .scn-poster[data-on='1'] { box-shadow: 0 0 0 2px var(--poster, #8b5cf6), 0 16px 30px -18px var(--poster, #8b5cf6); }
-  .scn-sprockets { position: absolute; inset-block: 0; inset-inline-start: 0; width: 9px; background: repeating-linear-gradient(180deg, color-mix(in srgb, var(--poster, #8b5cf6) 70%, #000) 0 6px, rgba(255,255,255,.65) 6px 11px, color-mix(in srgb, var(--poster, #8b5cf6) 70%, #000) 11px 14px); opacity: .55; }
-}
-
 /* Tooltips: dark glass card, gradient edge, accent spark, larger text (see components/ui/tooltip.tsx) */
 .tip-card {
   position: relative; border: 1px solid transparent;
@@ -773,7 +683,6 @@ textarea:not([data-ds='off']) { border-radius: var(--ds-radius); border: 1px sol
 :is(select, input:not([type='checkbox']):not([type='radio']):not([type='range']), textarea):not([data-ds='off']):focus-visible { outline: none; border-color: var(--ring); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ring) 28%, transparent); }
 :is(select, input, textarea):not([data-ds='off']):disabled { opacity: .55; }
 :is(button, [role='button'], [role='tab']):focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
-html[data-ambient-auto='off'] :is(.eq-bar, .hub-core, .link-flow, .scn-strip, .scn-float, .scn-reel) { animation: none; }
 
 /* App frame (demand 6): the document itself never scrolls; only #main-panel does. This keeps the sidebar and top bar
    perfectly still, also on macOS/iOS rubber-band overscroll. */

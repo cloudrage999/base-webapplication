@@ -29,7 +29,7 @@ def env(monkeypatch):
 
 
 def _cookie(r):
-    return r.headers["set-cookie"].split("ms_grafana=", 1)[1].split(";", 1)[0]
+    return r.headers["set-cookie"].split("appbase_grafana=", 1)[1].split(";", 1)[0]
 
 
 def test_admin_flow_and_revocation(env):
@@ -37,7 +37,7 @@ def test_admin_flow_and_revocation(env):
     c = TestClient(app, base_url="https://t"); c.get("/seed/T1/admin")
     r = c.post("/api/monitoring/grafana-session", headers={"Authorization": "Bearer T1"})
     assert r.status_code == 200 and "Path=/grafana/" in r.headers["set-cookie"] and "HttpOnly" in r.headers["set-cookie"]
-    ck = {"Cookie": "ms_grafana=" + _cookie(r)}
+    ck = {"Cookie": "appbase_grafana=" + _cookie(r)}
     a = c.get("/internal/grafana-auth", headers=ck)
     assert a.status_code == 204 and a.headers["x-grafana-user"] == "Boss_One"
     # demoted in the meantime -> locked out at once and the cookie is gone
@@ -50,7 +50,7 @@ def test_admin_flow_and_revocation(env):
 def test_logout_revokes(env):
     app, rc, who = env
     c = TestClient(app, base_url="https://t"); c.get("/seed/T2/admin")
-    ck = {"Cookie": "ms_grafana=" + _cookie(c.post("/api/monitoring/grafana-session", headers={"Authorization": "Bearer T2"}))}
+    ck = {"Cookie": "appbase_grafana=" + _cookie(c.post("/api/monitoring/grafana-session", headers={"Authorization": "Bearer T2"}))}
     assert c.get("/internal/grafana-auth", headers=ck).status_code == 204
     import asyncio; asyncio.get_event_loop_policy().new_event_loop().run_until_complete(rc.delete("session:T2"))
     assert c.get("/internal/grafana-auth", headers=ck).status_code == 401
@@ -62,5 +62,5 @@ def test_non_admin_cannot_mint_and_junk_cookie_denied(env):
     c = TestClient(app, base_url="https://t")
     assert c.post("/api/monitoring/grafana-session", headers={"Authorization": "Bearer X"}).status_code == 403
     assert c.get("/internal/grafana-auth").status_code == 401
-    assert c.get("/internal/grafana-auth", headers={"Cookie": "ms_grafana=" + "a" * 500}).status_code == 401
-    assert c.get("/internal/grafana-auth", headers={"Cookie": "ms_grafana=nope"}).status_code == 401
+    assert c.get("/internal/grafana-auth", headers={"Cookie": "appbase_grafana=" + "a" * 500}).status_code == 401
+    assert c.get("/internal/grafana-auth", headers={"Cookie": "appbase_grafana=nope"}).status_code == 401

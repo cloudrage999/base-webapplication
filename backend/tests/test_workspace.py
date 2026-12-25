@@ -218,7 +218,7 @@ def test_sharing_visibility_and_no_secrets():
         g2 = await e.group(members={"dan": "Analyst", "ann": "Admin"})
         # ownership: a registered object type is checked against its owner (here "doc", see env())
         await e.sql("INSERT INTO demo_docs (id, owner_id) VALUES (9001, :o), (9002, :o) ON CONFLICT DO NOTHING", o=USERS["cat"][0])
-        sc = {"item_type": "doc", "item_ref": "9001", "title": "Order flow", "permission": "comment"}
+        sc = {"item_type": "doc", "item_ref": "9001", "title": "Release checklist", "permission": "comment"}
         assert (await e.c("bob").post(f"{P}/groups/{g1}/shares", json=sc)).status_code == 403          # Maintainer, but not the owner
         r = await e.c("cat").post(f"{P}/groups/{g1}/shares", json=sc)
         assert r.status_code == 201 and r.json()["permission"] == "comment"
@@ -229,7 +229,7 @@ def test_sharing_visibility_and_no_secrets():
         assert (await e.c("bob").post(f"{P}/groups/{g1}/shares", json={**ORDER_SHARE, "item_ref": "l2"})).status_code == 201   # links: nothing to own
         assert (await e.c("root").post(f"{P}/groups/{g1}/shares", json={"item_type": "doc", "item_ref": "9001", "title": "again"})).status_code == 409
         # only a snapshot of type/ref/title/permission is ever stored: secrets in the body are refused, not kept
-        for extra in ({"password": "hunter2"}, {"credentials": {"u": "x"}}, {"content": "all my orders"}):
+        for extra in ({"password": "hunter2"}, {"credentials": {"u": "x"}}, {"content": "all my notes"}):
             assert (await e.c("cat").post(f"{P}/groups/{g1}/shares", json={**ORDER_SHARE, "item_ref": "z", **extra})).status_code == 422
         rows = (await e.c("eve").get(f"{P}/shares", params={"group_id": g1})).json()
         assert rows["total"] == 4

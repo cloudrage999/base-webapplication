@@ -1,7 +1,5 @@
-// Generic IndexedDB key-value store, ported from generate-orders.js's
-// _genOpenIdb/_genIdbSet/_genIdbGet/_genIdbDelete. Used for pools that
-// can be too large for sessionStorage's much smaller per-origin quota
-// (an unfiltered NSC_TCCPOSITIONS load can be very large) -- IndexedDB's
+// Generic IndexedDB key-value store. Used for data that can be too large
+// for sessionStorage's much smaller per-origin quota -- IndexedDB's
 // quota is commonly hundreds of MB, and structured-clone storage skips
 // the JSON stringify/parse round-trip these arrays would otherwise pay.
 const DB_NAME = 'appbase-db'

@@ -32,8 +32,8 @@ ROOT = os.getenv("REMOTE_SIM_ROOT", "/tmp/appbase-remote-sim")
 WRONG_PASSWORD = "wrong-password"          # the simulator refuses this password, so the "login failed" path can be tested
 SEED = {
     "README.txt": "This is a simulated Linux server (App Base test kit).\nFiles here live in a sandbox folder on the test machine.\n",
-    "logs/app.log": "".join(f"2026-12-04 10:{i // 60:02d}:{i % 60:02d} INFO order {1000 + i} accepted\n" for i in range(400)),
-    "data/orders.csv": "id,symbol,side,qty,price\n" + "".join(f"{i},IRO1FOLD0001,{'B' if i % 2 else 'S'},{100 + i},{12000 + i}\n" for i in range(1, 2001)),
+    "logs/app.log": "".join(f"2026-12-04 10:{i // 60:02d}:{i % 60:02d} INFO request {1000 + i} completed in {5 + i % 40} ms\n" for i in range(400)),
+    "data/inventory.csv": "id,item,location,quantity,unit_cost\n" + "".join(f"{i},ITEM-{i:05d},{'A' if i % 2 else 'B'}-{i % 12:02d},{100 + i},{12.5 + i / 100:.2f}\n" for i in range(1, 2001)),
     "scripts/healthcheck.sh": "#!/bin/sh\necho ok\n",
 }
 

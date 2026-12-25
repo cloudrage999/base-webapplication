@@ -1,6 +1,6 @@
 """Admin-only access to Grafana through the app's own login.
 
-Same pattern as the Redpanda browser (kafka_access.py):
+How it works:
 
 1. An ADMIN clicks "Open Grafana" in the Monitoring tab -> POST /api/monitoring/grafana-session (bearer auth,
    admin only).  We mint an opaque cookie (HttpOnly, Secure, SameSite=Strict, Path=/grafana/) whose Redis record
@@ -26,7 +26,7 @@ from auth import get_current_user
 
 router = APIRouter()
 
-COOKIE_NAME = "ms_grafana"
+COOKIE_NAME = "appbase_grafana"
 COOKIE_TTL = int(os.getenv("GRAFANA_COOKIE_TTL", "28800"))      # 8 h
 _SAFE_NAME = re.compile(r"[^A-Za-z0-9_.-]")
 

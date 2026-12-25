@@ -39,7 +39,7 @@ MIN_PASSWORD_LENGTH = 10
 # truncate. 24 keeps every password comfortably under that 72-byte cliff
 # (even multi-byte UTF-8 characters) while still allowing genuinely strong
 # passphrases, and matches the same ceiling applied to username and to
-# every hub/DB config credential field for consistency across the app.
+# every stored credential field for consistency across the app.
 MAX_PASSWORD_LENGTH = 24
 MIN_USERNAME_LENGTH = 3
 MAX_USERNAME_LENGTH = 16

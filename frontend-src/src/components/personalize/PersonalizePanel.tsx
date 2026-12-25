@@ -99,7 +99,7 @@ export function PersonalizePanel() {
                     ))}
                   </div>
                 </Block>
-                <Block title="Fonts" desc="Typeface for the interface, headings and numbers (prices, counts, tables), plus the overall text size. All fonts are bundled, so they also work offline.">
+                <Block title="Fonts" desc="Typeface for the interface, headings and numbers (counts, sizes, tables), plus the overall text size. All fonts are bundled, so they also work offline.">
                   {([['Interface', 'fontUi', UI_FONTS], ['Headings', 'fontHead', UI_FONTS], ['Numbers', 'fontNum', NUM_FONTS]] as const).map(([label, key, list]) => (
                     <div key={key} className="mt-3 rounded-xl border-2 border-gray-300 bg-muted/40 p-3.5 first:mt-0">
                       <Label>{label}</Label>

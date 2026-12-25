@@ -6,10 +6,10 @@ import { cn } from '@/lib/utils'
 /** The remembered sub-tab of a page (per browser; storage failures are ignored). `valid` guards against stale values. */
 export function useSub<T extends string>(key: string, valid: readonly T[], def: T): [T, (v: T) => void] {
   const [v, setV] = useState<T>(() => {
-    try { const s = localStorage.getItem(`ms.sub.${key}`); if (s && (valid as readonly string[]).includes(s)) return s as T } catch { /* private mode */ }
+    try { const s = localStorage.getItem(`appbase.sub.${key}`); if (s && (valid as readonly string[]).includes(s)) return s as T } catch { /* private mode */ }
     return def
   })
-  const set = useCallback((n: T) => { setV(n); try { localStorage.setItem(`ms.sub.${key}`, n) } catch { /* ignore */ } }, [key])
+  const set = useCallback((n: T) => { setV(n); try { localStorage.setItem(`appbase.sub.${key}`, n) } catch { /* ignore */ } }, [key])
   return [(valid as readonly string[]).includes(v) ? v : def, set]
 }
 

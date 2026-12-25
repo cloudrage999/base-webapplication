@@ -6,7 +6,6 @@ ae88eca3024bb34bb3430f964beab71226e761f51b912de5133470b649d82344  bcrypt-4.0.1-c
 42d35340cc5b9ba78e818ddbff0c5b1c2b779de448a340fd1b989f5fa8670e1b  certifi-2026.10.19-py3-none-any.whl
 34e261f78cb6ceaaa36f42f2613f4380d94d9c759a9c73c769ee6e0247364632  cffi-2.1.1-cp311-cp311-manylinux2014_x86_64.manylinux_2_17_x86_64.whl
 255bc9599cf7748b4b1a446ccc735421bd08a2ae529a8b88597d3de5664ee360  click-8.5.0-py3-none-any.whl
-15af5ae70c9376aba62462f20dbc846364a41f6ae4071baac36a3adb44ec29bb  confluent_kafka-2.6.1-cp311-cp311-manylinux_2_28_x86_64.whl
 630ebfea3bf689d075f82316324ff7433dc447fe6bc1bfc76524b74b4a9567d2  cryptography-50.0.2-cp311-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl
 8a651aa071a9f92c8217cca1d0b044bf9c326f336578be0a728a1a1f22ec52d2  fastapi-0.142.4-py3-none-any.whl
 1c20ea32a73d17b9b60e3371240e17b0068120c98a5ec01a224a7dd8c89733ba  greenlet-3.5.6-cp311-cp311-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl
@@ -16,10 +15,8 @@ efe53f63d31f53088492f9e1a4f81fb84d8cf75541927679670ff0bdaf17e11f  hiredis-3.5.0-
 b68fb053b37c258a473ab67f4965c3b439500dc160fe364667035a6833eaf50a  httptools-0.9.0-cp311-cp311-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl
 d909fcccc110f8c7faf814ca82a9a4d816bc5a6dbfea25d6591d6985b8ba59ad  httpx-0.28.1-py3-none-any.whl
 ab7ae7122974553370f0bdb919e1a960b2cd1bc1ef0276416d896db81c14582c  idna-3.20-py3-none-any.whl
-e8a5e6f2c4ce13a8041669337038d5125e0e09e6d6f0911902ae5939e5b9595e  kafka_python-2.3.2-py2.py3-none-any.whl
 666dbfb6ec68962c033a450943ded891bed2d54e6755e35e5835d63f4f6931d5  numpy-1.26.4-cp311-cp311-manylinux_2_17_x86_64.manylinux2014_x86_64.whl
 b31553efa588ae44bc306f863c785c5333a9ecc091248c6ee68b4b6c87fdedfb  opentelemetry_api-1.45.1-py3-none-any.whl
-0e0e25f60f8faf008f4480eaec88b8e0a13ca552ac46fd018af6d3bf3955eeb4  oracledb-2.4.1-cp311-cp311-manylinux_2_17_x86_64.manylinux2014_x86_64.whl
 89bcf2d4bc6c9a7e1763c8cf534f38712e66b76a0fefda7fb7785462f0d635e4  orjson-3.13.0-cp311-cp311-manylinux_2_17_x86_64.manylinux2014_x86_64.whl
 aa6bca462b8d8bda89c70b382f0c298a20b5560af6cbfa2dce410c0a2fb669f1  passlib-1.7.4-py2.py3-none-any.whl
 594b45c410d6f4f8888940fe80b5cc2521b305a1fafe1c58609ef715a001f301  prometheus_client-0.21.1-py3-none-any.whl

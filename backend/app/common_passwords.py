@@ -19,7 +19,7 @@ football1 liverpool chelsea arsenal barcelona realmadrid manutd ferrari porsche 
 michael jessica jennifer ashley daniel charlie thomas hunter ranger jordan tigger buster soccer harley
 hello hello1 helloworld hi hey whatever freedom starwars matrix computer internet network server system
 google facebook twitter instagram youtube linkedin microsoft apple windows linux ubuntu debian centos redhat oracle mysql postgres postgresql redis kafka docker
-appbase app base market simulator trading trader tosee tehran iran persian farsi
+appbase app base tehran iran persian farsi
 january february march april may june july august september october november december
 monday tuesday wednesday thursday friday saturday sunday spring summer autumn fall winter
 nothing something anything everything nobody everybody anybody
@@ -34,10 +34,10 @@ _SEQ = ("0123456789", "9876543210", "abcdefghijklmnopqrstuvwxyz", "zyxwvutsrqpon
         "qwertyuiop", "poiuytrewq", "asdfghjkl", "lkjhgfdsa", "zxcvbnm", "mnbvcxz", "1qaz2wsx3edc", "qazwsxedcrfv")
 _WEAK_SUBSTR = ("password", "passw0rd", "p4ssword", "pa55word", "qwerty", "asdfgh", "zxcvbn", "letmein", "iloveyou", "welcome",
                 "administrator", "admin123", "trustno1", "changeme", "appbase", "123456", "654321", "abcdef", "qazwsx", "1q2w3e")
-_WORD_YEAR = re.compile(r"(spring|summer|autumn|winter|january|february|april|june|july|august|september|october|november|december|tehran|admin|market|trader)(19|20)\d\d")
+_WORD_YEAR = re.compile(r"(spring|summer|autumn|winter|january|february|april|june|july|august|september|october|november|december|tehran|admin)(19|20)\d\d")
 _LEET = str.maketrans({"0": "o", "1": "l", "3": "e", "4": "a", "5": "s", "7": "t", "@": "a", "$": "s", "!": "i", "8": "b", "9": "g"})
 _SEASON_YEAR = re.compile(r"^(spring|summer|autumn|fall|winter|january|february|march|april|may|june|july|august|september|october|november|december|"
-                          r"jan|feb|mar|apr|jun|jul|aug|sep|oct|nov|dec|tehran|iran|admin|user|market|trader)(19|20)\d\d$")
+                          r"jan|feb|mar|apr|jun|jul|aug|sep|oct|nov|dec|tehran|iran|admin|user)(19|20)\d\d$")
 
 
 def _variants(p: str):

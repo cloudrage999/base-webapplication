@@ -39,7 +39,7 @@ async function fetchFile(id: number, inline = false): Promise<Blob> {
 }
 function fileIcon(name: string) {
   if (/\.(zip|gz|7z|tar|tgz)$/i.test(name)) return FileArchive
-  if (/\.(csv|tsv|xlsx?|orders)$/i.test(name)) return FileSpreadsheet
+  if (/\.(csv|tsv|xlsx?)$/i.test(name)) return FileSpreadsheet
   if (/\.(png|jpe?g|gif|webp|svg)$/i.test(name)) return ImageIcon
   return FileText
 }

@@ -11,7 +11,7 @@ Design notes:
   - write_audit_background() fires the same write as an asyncio task, for
     the few call sites that ARE on a warmer path (session connect/
     disconnect) where we don't want a Postgres round-trip blocking the
-    hub-connect response.
+    connect response.
   - Event visibility for non-admin users is restricted to a fixed allow-
     list (OWN_VISIBLE_EVENT_TYPES) enforced in query_audit_log(), not just
     hidden in the frontend -- a non-admin calling the API directly still

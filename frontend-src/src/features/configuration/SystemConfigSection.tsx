@@ -27,7 +27,7 @@ export function InfraSecretsSection() {
     queryKey: ['admin', 'secrets-status'],
     queryFn: () => apiFetch<{ secrets: { name: string; used_by: string; rotate: string; visible: boolean; source: string; length: number | null; fingerprint: string | null; weak: boolean }[]; note: string }>('/api/admin/secrets-status'),
   })
-  const INFO = 'These passwords and keys are needed before the app can even reach its database, so they live on the host (docker/.env, handed to containers as Docker secrets) and are changed with the commands below. Values are never shown, only a fingerprint so you can check that everything holds the same one. Application-level keys (Redis URL, Kafka login, captcha, …) are edited in System Configuration above.'
+  const INFO = 'These passwords and keys are needed before the app can even reach its database, so they live on the host (docker/.env, handed to containers as Docker secrets) and are changed with the commands below. Values are never shown, only a fingerprint so you can check that everything holds the same one. Application-level keys (Redis URL, captcha, session limits, …) are edited in System Configuration above.'
   return (
     <Card noFold className="border-t-4 border-t-rose-400">
       <CardHeader className="flex flex-wrap items-center justify-between gap-2 border-none pb-0">
