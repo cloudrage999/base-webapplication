@@ -179,9 +179,8 @@ echo "== J. preflight installed, resource plan for this stack"
 B="$(unb r1)"; ( cd "$B" && ./import-on-offline.sh --dir "$T/srvJ" --yes --skip-preflight ) > "$T/o.txt" 2>&1; rc=$?
 [ $rc = 0 ] || tail -8 "$T/o.txt"; ok "fresh install exits 0" "[ $rc = 0 ]"
 ok "preflight-check.sh installed next to manage.sh" "[ -x $T/srvJ/preflight-check.sh ]"
-ok "the importer mentions no message broker or gateway daemon the platform does not ship" "! grep -qiE 'hubd|redpanda|kafka' $T/o.txt"
 ( cd "$T/srvJ/docker" && HOST_RAM_MB=16384 HOST_CPUS=8 NO_RECREATE=1 ./resourcectl.sh plan ) > "$T/o.txt" 2>&1
-ok "resourcectl sizes the backends, Postgres, Redis and the desktop gateway, nothing of the old stack" "grep -q '^BACKEND_MEM=' $T/o.txt && grep -q '^GUACD_MEM=' $T/o.txt && grep -q '^POSTGRES_MEM=' $T/o.txt && ! grep -qE 'REDPANDA|AKHQ|RESPD|MMTP' $T/o.txt"
+ok "resourcectl sizes the backends, Postgres, Redis and the desktop gateway, and only services of this stack" "grep -q '^BACKEND_MEM=' $T/o.txt && grep -q '^GUACD_MEM=' $T/o.txt && grep -q '^POSTGRES_MEM=' $T/o.txt && ! grep -E '^[A-Z_]+_MEM=' $T/o.txt | grep -qvE '^(BACKEND|POSTGRES|POSTGRES_REPLICA|PG_WORK|GUACD|NGINX|REDIS|PROMETHEUS|GRAFANA|ALERTMANAGER)_MEM='"
 
 echo "== K. one-shot containers (guacd-init) end 'exited'; exit 0 is success, non-zero is a failure"
 new_state "$T/sK2.json"

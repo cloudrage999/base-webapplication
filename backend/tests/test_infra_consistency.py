@@ -57,7 +57,10 @@ def test_redis_is_password_protected_and_never_evicts():
 
 def test_no_hardcoded_default_passwords_in_compose():
     import json
-    assert "change-me" not in json.dumps(COMPOSE) and "trading123" not in json.dumps(COMPOSE)   # no shipped default password (comments excluded)
+    text = json.dumps(COMPOSE)                       # comments excluded
+    assert "change-me" not in text
+    # a secret may be taken from the environment, never given a fallback value: ${X_PASSWORD:-something} would ship one
+    assert not re.search(r"\$\{[A-Z0-9_]*(PASSWORD|SECRET|TOKEN)[A-Z0-9_]*:-[^}]+\}", text)
 
 
 def test_every_service_rotates_logs_and_drops_privileges():
