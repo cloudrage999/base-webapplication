@@ -343,7 +343,7 @@ def test_the_websocket_hands_the_grant_to_the_desktop_session(monkeypatch):
     async def require(user, sid, proto): return {"id": sid, "name": "win"}, {"protocols": ["rdp"], "files": False,
                                                                                 "desktop_files": False, "clipboard": True}
 
-    async def guarded(ws, user, server, proto, run):
+    async def guarded(ws, user, server, proto, run, *extra):          # products may pass session id, recording, stats
         got["run"] = run
 
     async def guac(ws, server, user, info):
@@ -353,6 +353,10 @@ def test_the_websocket_hands_the_grant_to_the_desktop_session(monkeypatch):
     monkeypatch.setattr(RM, "_guarded", guarded)
     monkeypatch.setattr(RM, "guac_session", guac)
     monkeypatch.setattr(A, "_store", object())
+
+    class St:
+        async def settings(self): return {"allow_terminal": True, "record_sessions": False}
+    monkeypatch.setattr(A, "St", lambda: St())
 
     class WS:
         async def accept(self): pass
