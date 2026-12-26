@@ -22,6 +22,11 @@ const BASE_TABS: TabInfo[] = [
   { id: 'logs', label: 'Logs', icon: ScrollText, hint: 'Their own activity and sign-in history', group: 'Team & tools' },
 ]
 
+const ADMIN_ONLY = (() => {                                   // tabs that only administrators have, in words
+  const names = [...PRODUCT_TABS.filter((t) => t.adminOnly).map((t) => t.label), 'Monitoring', 'Configuration', 'the Admin Panel']
+  return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
+})()
+
 function catalog(ids: string[]): TabInfo[] {
   const known: TabInfo[] = [
     ...PRODUCT_TABS.filter((t) => !t.adminOnly).map((t) => ({ id: t.id, label: t.label, icon: t.icon, hint: t.hint ?? '', group: `${PRODUCT.name} ${PRODUCT.accent}` })),
@@ -68,7 +73,7 @@ export function TabPermissionsDialog({ user, hidden, tabIds, open, onOpenChange 
         <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-muted/40 px-3 py-2 text-xs">
           <span className="font-bold text-gray-900"><span className="tabular-nums">{on}</span> of <span className="tabular-nums">{tabs.length}</span> tabs on</span>
           <span className="h-1.5 w-32 overflow-hidden rounded-full bg-gray-200" aria-hidden><span className="block h-full rounded-full bg-gradient-to-r from-emerald-400 to-emerald-600 transition-[width]" style={{ width: `${tabs.length ? (on / tabs.length) * 100 : 0}%` }} /></span>
-          <span className="ms-auto flex items-center gap-1 text-gray-500"><ShieldCheck className="h-3.5 w-3.5" aria-hidden />Home is always on; Monitoring, Configuration and the Admin Panel are for administrators</span>
+          <span className="ms-auto flex items-center gap-1 text-gray-500"><ShieldCheck className="h-3.5 w-3.5" aria-hidden />Home is always on; {ADMIN_ONLY} are for administrators</span>
         </div>
         <div className="max-h-[60vh] space-y-4 overflow-y-auto pe-1">
           {groups.map((g) => (
