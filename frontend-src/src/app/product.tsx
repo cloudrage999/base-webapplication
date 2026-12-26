@@ -23,6 +23,8 @@ export interface ProductTab {
   component: string
   /** Pass `active` to the component (for tabs that pause their polling while hidden). */
   wantsActive?: boolean
+  /** One line saying what the tab is for, shown where an administrator turns tabs on and off for a person. */
+  hint?: string
 }
 
 /** The product's own tabs, shown after Home in this order. The base has none. */
@@ -32,7 +34,7 @@ export const PRODUCT_TABS: ProductTab[] = []
  *  Loaded lazily, like a tab. */
 export const PRODUCT_HOME: (() => Promise<{ default: ComponentType }>) | null = null
 
-/** Optional: the product's own sections in Configuration (administrators), shown before System and Infrastructure secrets. */
+/** Optional: the product's own sections in Configuration (administrators), shown before Settings and Secrets. */
 export const PRODUCT_SETTINGS: { id: string; label: string; icon: LucideIcon; Component: ComponentType }[] = []
 
 /** Optional: Quick-tour steps for the product's own tabs. `find` matches visible text in the tab; `sel` is a CSS selector. */

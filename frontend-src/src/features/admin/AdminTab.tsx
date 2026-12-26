@@ -6,6 +6,7 @@ import { toast } from 'sonner'
 import {
   Copy,
   KeyRound,
+  LayoutGrid,
   Power,
   Pencil,
   ShieldCheck,
@@ -28,7 +29,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { PasswordInput } from '@/components/ui/password-input'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog'
 import { ctxMenu } from '@/components/ui/context-menu'
-import { TabAccess } from './TabAccess'
+import { TAB_ACCESS_KEY, TabPermissionsButton, TabPermissionsDialog, type TabAccessData } from './TabPermissions'
 import type { AdminUser, UserCreatePayload, UserUpdatePayload, UserRole } from '@/types/api'
 import { copyWithToast } from '@/lib/clipboard'
 import { useTabPoll } from '@/lib/tabActive'
@@ -223,6 +224,12 @@ export function AdminTab() {
     if (ok) deleteMutation.mutate(user)
   }
 
+  // which tabs each person may use (the Tabs button in each row)
+  const tabAccess = useQuery({ queryKey: TAB_ACCESS_KEY, queryFn: () => apiFetch<TabAccessData>('/api/admin/tab-access') })
+  const tabIds = tabAccess.data?.tabs ?? []
+  const hiddenOf = (id: number) => tabAccess.data?.users.find((u) => u.id === id)?.hidden ?? []
+  const [tabsFor, setTabsFor] = useState<AdminUser | null>(null)
+
   const handleResetPassword = async (user: AdminUser) => {
     const newPassword = await promptDialog({
       title: 'Reset Password',
@@ -239,6 +246,7 @@ export function AdminTab() {
 
   return (
     <div className="space-y-4">
+      <TabPermissionsDialog user={tabsFor} hidden={tabsFor ? hiddenOf(tabsFor.id) : []} tabIds={tabIds} open={!!tabsFor} onOpenChange={(o) => { if (!o) setTabsFor(null) }} />
       <Card className="border-t-4 border-t-red-400">
         <CardContent className="pt-5">
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
@@ -303,27 +311,28 @@ export function AdminTab() {
                     <th className="p-3.5 font-bold">Role</th>
                     <th className="p-3.5 font-bold">Status</th>
                     <th className="p-3.5 font-bold">Last Login</th>
+                    <th className="p-3.5 font-bold">Tabs</th>
                     <th className="rounded-te-xl p-3.5 font-bold">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
                   {error && (
                     <tr>
-                      <td colSpan={5} className="p-5 text-center text-danger">
+                      <td colSpan={6} className="p-5 text-center text-danger">
                         Failed to load users: {(error as Error).message}
                       </td>
                     </tr>
                   )}
                   {!error && isLoading && (
                     <tr>
-                      <td colSpan={5} className="p-5 text-center text-gray-400">
+                      <td colSpan={6} className="p-5 text-center text-gray-400">
                         Loading…
                       </td>
                     </tr>
                   )}
                   {!error && !isLoading && pageUsers.length === 0 && (
                     <tr>
-                      <td colSpan={5} className="p-5 text-center text-gray-400">
+                      <td colSpan={6} className="p-5 text-center text-gray-400">
                         No users found
                       </td>
                     </tr>
@@ -334,6 +343,7 @@ export function AdminTab() {
                         { label: 'Edit user', icon: Pencil, onSelect: () => openEdit(user) },
                         { label: user.is_active ? 'Disable account' : 'Enable account', icon: Power, disabled: user.id === currentUserId, onSelect: () => updateMutation.mutate({ id: user.id, payload: { is_active: !user.is_active } }) },
                         { label: 'Reset password…', icon: KeyRound, onSelect: () => handleResetPassword(user) },
+                        { label: 'Tabs…', icon: LayoutGrid, disabled: user.role === 'admin', onSelect: () => setTabsFor(user) },
                         { label: 'Reset multi-factor sign-in…', icon: ShieldOff, disabled: !user.mfa_enabled, onSelect: () => void handleResetMfa(user) },
                         { label: 'Copy username', icon: Copy, onSelect: () => void copyWithToast(user.username, 'Username copied') },
                         { label: 'Delete user', icon: Trash2, danger: true, separatorBefore: true, disabled: user.id === currentUserId, onSelect: () => handleDelete(user) },
@@ -374,6 +384,9 @@ export function AdminTab() {
                         </td>
                         <td className="p-3 text-gray-500">
                           {user.last_login ? fmtDateTime(user.last_login) : 'Never'}
+                        </td>
+                        <td className="p-3">
+                          <TabPermissionsButton role={user.role} hidden={hiddenOf(user.id)} tabIds={tabIds} onOpen={() => setTabsFor(user)} />
                         </td>
                         <td className="p-3">
                           <div className="flex gap-1">
@@ -448,8 +461,6 @@ export function AdminTab() {
           </CardContent>
         </Card>
       </div>
-
-      <TabAccess />
 
       <UserFormDialog
         open={formOpen}

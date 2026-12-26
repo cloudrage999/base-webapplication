@@ -14,7 +14,6 @@ NAV_JS = r"""() => [...document.querySelectorAll('[id^="tab-"]')].filter(b => b.
 # answers that are part of normal operation, not faults (path regex -> status)
 EXPECTED_4XX = [
     (r'/api/auth/me$', {401}),                                   # the login page asks once before signing in
-    (r'/api/remote/servers/\d+/files', {403}),
 ]
 OUT = '/tmp/e2e'
 SHOTS = os.path.join(OUT, 'shots')
@@ -73,8 +72,8 @@ def main():
                 record(tab)
 
                 def explore(path, before, depth=0):
-                    """depth first: the sub-tabs on screen, and inside each one the sub-tabs that newly appear (Monitoring >
-                    Infrastructure > Access). Siblings are left to the level that found them."""
+                    """depth first: the sub-tabs on screen, and inside each one the sub-tabs that newly appear (for example
+                    Configuration > Settings). Siblings are left to the level that found them."""
                     nonlocal problems
                     if depth > 3:
                         return

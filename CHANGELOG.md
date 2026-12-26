@@ -4,6 +4,18 @@ All notable changes to App Base. Dates are release dates on `develop`. The forma
 
 ## Unreleased
 
+### Removed
+- Monitoring › Infrastructure (watching servers over SSH) and Remote Access (terminals, files and desktops of other machines), with the desktop gateway container (guacd), its nginx routes, sizing and install steps, the SSH library, the Grafana dashboard and their tests. Reaching and watching other servers is what Remote Gate, built on this platform, is for; the base keeps only what every web application needs.
+- `REDIS_URL` from the Configuration page: it is an install setting (`docker/.env`); a wrong value saved in the page would have stopped the next start and could not be fixed from there.
+
+### Changed
+- Admin Panel: the separate Tab access grid is replaced by a **Tabs** button in each person's row of User Management (and in its right-click menu), opening one switch per tab.
+- Configuration › System is now **Settings**: every setting in plain words, in groups (Sign-in, Team Workspace storage, Backups, Audit log), with its value and unit, whether it is the default, and a dialog made for its kind (a choice, a number with its range, text, a secret) with "Use the default". Values are checked on the server by kind (`MFA_REQUIRED` now refuses anything but off, admins, all). Products add their own settings with `app_config.register()`.
+- Configuration › Infrastructure secrets is now **Secrets**, listing each secret by name.
+
+### Added
+- The server refuses the API of a tab an administrator turned off for a person (403 `tab_off`, `TabGuard` in `tab_access.py`); before, the tab was only hidden. Shared parts (own profile, pictures, finding a colleague) stay available. The chat bubble is not shown to a person whose Team Workspace is off.
+
 ### Security
 - Remote Access connects to the address the access check vetted, never to the name again: SSH terminals, SFTP, jump hosts and VNC / RDP desktops (RDP with certificate checking on excepted, documented). A DNS answer that changes between check and connection can no longer redirect a session. Kept-open SFTP connections are reused only for the same vetted address.
 - An open remote session whose access cannot be checked (database, DNS or Redis not answering) is no longer treated as allowed: it is closed after `revalidation_grace_s` (default 30 s), with audit events for the failure, the recovery or the closing.

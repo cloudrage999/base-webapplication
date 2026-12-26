@@ -5,21 +5,9 @@ from cryptography.fernet import Fernet
 
 load_dotenv()
 
-# ── SECURITY/CONFIG (2026-07): this class is now BOOTSTRAP SECRETS ONLY ────
-# DATABASE_URL and ENCRYPTION_KEY genuinely cannot live anywhere except the
-# environment: the app needs both before it can reach the app_config table
-# in Postgres (DATABASE_URL to connect at all, ENCRYPTION_KEY to decrypt
-# anything once it's there). JWT_SECRET stays here too since it protects
-# the encryption key's own access path in spirit (kept simple, one class).
-#
-# REDIS_URL used to live here as well, but it
-# don't need to -- by the time anything asks for them, Postgres is already
-# reachable. They are now resolved at runtime via app_config.get_config(),
-# which checks the database first (editable from Configuration tab ->
-# System Configuration), then these environment variables as a fallback,
-# then a hardcoded default. The env vars below are kept ONLY as that
-# fallback layer, e.g. for a fresh install before anyone has touched the
-# Configuration tab, or for ops to override in an emergency.
+# Install settings and bootstrap secrets, read from the environment (docker/.env -> Docker secrets). The app needs them
+# before it can reach its database (DATABASE_URL, the Redis URL) or decrypt anything stored there (ENCRYPTION_KEY), so
+# they are never edited in the web UI. Settings that may change at run time live in app_config (Configuration tab).
 def read_secret(name: str, default: str = "") -> str:
     """Secret from env NAME, else from the file named by NAME_FILE (Docker secrets
     mount them under /run/secrets). The file wins so a rotated secret file takes effect
@@ -60,7 +48,6 @@ class Settings:
                   "postgresql+asyncpg://postgres:change-me@postgres:5432/app_db"),   # development only: refused outside it
         read_secret("POSTGRES_PASSWORD"))
 
-    # Fallback only -- see app_config.get_config("REDIS_URL")
     REDIS_PASSWORD: str = read_secret("REDIS_PASSWORD")
     REDIS_URL: str = inject_password(os.getenv("REDIS_URL", "redis://redis:6379/0"), read_secret("REDIS_PASSWORD"))
 

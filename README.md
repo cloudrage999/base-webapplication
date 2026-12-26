@@ -1,6 +1,6 @@
 # App Base
 
-The platform the products are built on. It provides everything an internal web application needs around its own features: accounts and secure sign-in, a team workspace, server monitoring and remote access, configuration, an audit log, backups, and an offline installer with updates and rollback. A product adds its own tabs and tables on top.
+The platform the products are built on. It provides everything an internal web application needs around its own features: accounts and secure sign-in, a team workspace, monitoring of the application itself, configuration, an audit log, backups, and an offline installer with updates and rollback. A product adds its own tabs and tables on top.
 
 Built with FastAPI, React and TypeScript, PostgreSQL, Redis and nginx, and deployed as one Docker Compose stack on a Linux server. Remote Gate, Scenario Lab and Database Comparison Studio are built from it.
 
@@ -11,25 +11,24 @@ Built with FastAPI, React and TypeScript, PostgreSQL, Redis and nginx, and deplo
 | Area | What you get |
 |---|---|
 | Sign-in and security | password policy and history, captcha and escalating lockout, sessions bound to the client IP, optional TOTP two-step sign-in with recovery codes, "remember this device", role changes applied to live sessions |
-| Users and permissions | roles `user` and `admin`, enforced on the server; per-person tab visibility; Team Workspace groups with their own roles (Admin, Maintainer, Tester, Analyst, Viewer) |
+| Users and permissions | roles `user` and `admin`, enforced on the server; per-person tabs, set from each person's row in User Management; Team Workspace groups with their own roles (Admin, Maintainer, Tester, Analyst, Viewer) |
 | Team Workspace | groups, chat, a shared library with quotas, discussions, notifications |
 | Monitoring | the backend's own health checks; Prometheus, Alertmanager and Grafana as an optional profile |
-| Infrastructure Center | Linux servers watched over SSH with nothing installed on them: CPU, memory, disk, processes, services, logs, alerts |
-| Remote Access | terminals and files (SSH/SFTP) and Windows or VNC desktops in the browser; per-person, per-server grants with separate rights for files, files into a desktop and the clipboard; network allow-lists enforced on the address actually connected to; sessions closed when access is removed or can no longer be checked |
+| Configuration | the settings that may change while the application runs (sign-in rules, captcha, storage limits, backups, audit retention) in plain words, checked by kind and range, applied on every backend within a second; the health of the stack's passwords and keys, never their values |
 | Audit | every change request and every security event recorded with user, IP, time and correlation id; kept on disk when the database does not answer and moved in later; hash-chained so changes are evident; visible per user and to administrators |
 | Operations | offline install and update from one package, rollback, encrypted and verified backups, point-in-time recovery, hot standby, secrets and resource sizing |
 
 <table>
 <tr>
-<td><img src="docs/images/infra.png" alt="Infrastructure Center: servers with CPU, memory and disk"></td>
-<td><img src="docs/images/ra_access.png" alt="Remote Access: who can reach which server"></td>
+<td><img src="docs/images/cfg_system.png" alt="Configuration: the settings in plain words"></td>
+<td><img src="docs/images/admin_tabs.png" alt="Admin Panel: the tabs of one person"></td>
 </tr>
 <tr>
 <td><img src="docs/images/team_library.png" alt="Team Workspace library"></td>
 <td><img src="docs/images/logs.png" alt="Audit log"></td>
 </tr>
 <tr>
-<td><img src="docs/images/cfg_secrets.png" alt="Configuration: infrastructure secrets, status only"></td>
+<td><img src="docs/images/admin.png" alt="Admin Panel: users, with their tabs"></td>
 <td><img src="docs/images/login.png" alt="Sign-in page"></td>
 </tr>
 </table>
@@ -37,7 +36,8 @@ Built with FastAPI, React and TypeScript, PostgreSQL, Redis and nginx, and deplo
 ## What it does not include
 
 - Single sign-on (OIDC, SAML) or LDAP. Accounts are local; two-step sign-in is TOTP only.
-- A general permission matrix beyond the roles, group roles and Remote Access grants above.
+- A general permission matrix beyond the roles, per-person tabs and group roles above.
+- Watching or reaching other servers: that is Remote Gate's job, built on this platform.
 - A tamper-proof audit log. The hash chain shows that a row was changed, inserted or deleted, but someone with write access to the database could rebuild the chain; keep its head hash elsewhere or forward events to a separate log system.
 - Multi-host clustering. One host runs the stack; the optional hot standby runs on the same host.
 
@@ -49,7 +49,7 @@ Built with FastAPI, React and TypeScript, PostgreSQL, Redis and nginx, and deplo
 | macOS | `scripts/macos/dev-setup.sh` |
 | Windows 10/11 | `.\scripts\windows\dev-setup.ps1` (Docker Desktop with WSL 2) |
 
-Then open https://localhost. Without Docker, `bash testkit/stack.sh up` runs PostgreSQL, Redis, the backend and the Vite dev server on one machine, with simulated SSH servers and a desktop gateway stand-in ([docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)).
+Then open https://localhost. Without Docker, `bash testkit/stack.sh up` runs PostgreSQL, Redis, the backend and the Vite dev server on one machine ([docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)).
 
 ## Installing on a server
 
@@ -107,4 +107,4 @@ python3 scripts/new-product.py --slug my-product --name "My" --accent "Product" 
 
 ## Status
 
-Tested in this repository: backend unit and integration tests against PostgreSQL and Redis, the browser end-to-end suite against the local stack, and the install, update and backup scripts against a simulated Docker daemon. Not yet verified: a full install on a real Docker or Podman host, Remote Access against real Windows machines, and load on production hardware. See [docs/TESTING.md](docs/TESTING.md).
+Tested in this repository: backend unit and integration tests against PostgreSQL and Redis, the browser end-to-end suite against the local stack, and the install, update and backup scripts against a simulated Docker daemon. Not yet verified: a full install on a real Docker or Podman host, and load on production hardware. See [docs/TESTING.md](docs/TESTING.md).

@@ -3,7 +3,7 @@
 
 ## Getting started
 
-App Base is the platform the products are built on. On its own it gives you sign-in with multi-factor authentication, a Team Workspace, server monitoring and remote access, configuration, user administration and an audit log. A product adds its own tabs between Home and Team Workspace. This guide walks through the platform tabs.
+App Base is the platform the products are built on. On its own it gives you sign-in with multi-factor authentication, a Team Workspace, monitoring of the application itself, configuration, user administration and an audit log. A product adds its own tabs between Home and Team Workspace. This guide walks through the platform tabs.
 
 ### Signing in
 
@@ -54,31 +54,6 @@ Sharing: every Share button (the platform's and the product's) opens one dialog 
 
 Every Share button opens one dialog and sends a copy to the library of a group. A copy is stored on the server; the original is never changed.
 
-## Remote Access
-
-Remote Access opens the servers an administrator shared with you in the browser, like Apache Guacamole: a terminal (SSH) and the files (SFTP) of Linux servers of any distribution, and the desktop of Windows (RDP) and VNC machines. Nothing is installed on your computer, and you never see the server passwords: the connection uses the credentials stored for the server. The tab appears when at least one server is shared with you (administrators always see it).
-
-> **Note.** Remote Access is now part of Monitoring > Infrastructure (after Servers) and is used by administrators. The grants of the Access view stay as they are.
-
-![Remote Access: one card per server, with a button for each way you may open it (Terminal, Files, Desktop)](images/remote_home.png)
-
-- Each session opens as a tab next to Servers and keeps running while you look at another tab; the × on the tab closes it.
-- Terminal: click inside to type; Ctrl+Shift+V pastes. The Files button in the terminal toolbar opens the files of the same server beside it, and files dropped on the terminal are uploaded into the folder that panel shows.
-- Files: browse, upload by dragging files in (with progress, and a question before an existing file is replaced), download with a double-click, create folders, rename and delete. The largest upload is shown under the list (2 GB by default).
-- Desktop (Windows / VNC): the picture scales to the window; click it to type. The toolbar has Ctrl+Alt+Del, a clipboard panel (paste text to send it, copy what the server put on its clipboard), full screen and the frame rate. Files dropped on the desktop appear in the product's drive inside the Windows session; copying files out of it is blocked.
-- Shortcut letters of the application are not taken from a terminal or desktop that has the keyboard, so every key reaches the server.
-- If a server card has an end date (“access until …”), the access stops by itself at that time. Every session, upload and download is written to the audit log.
-
-### Moving files: drag and drop
-
-- From your computer to a server: drag files onto a Files panel, a terminal, or a Windows desktop (it lands in the session drive).
-- From a server to your computer: drag a file out of the Files panel onto your desktop or a folder (Chrome and Edge), or double-click it to download.
-- Between two servers: drag a file from the Files panel of one server onto the Files panel of another, or open Transfer files (two panes side by side, a server in each). The file goes straight from server to server; the browser only shows the progress.
-- Within one server: drop a file on a folder to move it there. A file with the same name is never replaced without asking.
-- You need the Files right on both servers. Every copy and move is written to the audit log with its size and speed.
-
-> **Note.** A button is greyed out when it cannot work right now: remote sessions are switched off, the SSH host key of the server is not approved yet, or the desktop gateway (guacd) is not answering. The page says which.
-
 ## Monitoring (administrators)
 
 ![Monitoring, Live: the backend's own health checks (history, per-container figures and alerts appear when the monitoring services run)](images/monitoring.png)
@@ -86,43 +61,32 @@ Remote Access opens the servers an administrator shared with you in the browser,
 - Container status comes through a read-only proxy; a one-shot container that finished with code 0 is shown as "completed ✓".
 - Every chart has a small (i) icon whose tooltip says what the chart shows. Grafana (https://<server>/grafana/) is available when the monitoring profile is switched on.
 
-### Infrastructure: servers, processes, services and logs
+## Configuration (administrators)
 
-The Infrastructure sub-tab watches any Linux server, from current distributions down to CentOS 5, with nothing installed on it: each reading is one short shell command over SSH (or locally for "This server"). A server whose page is open is read every 2 seconds; the others at their own interval (15 s by default).
+### Settings
 
-![Infrastructure: one card per server with CPU, memory and disk, a CPU trend, traffic and state](images/infra.png)
+![Configuration › Settings: the settings in plain words, in groups, with their value and a Change button](images/cfg_system.png)
 
-- Add server: choose "A server over SSH" (host, port, user, password or private key) or "This server". Test connection checks each stage (name lookup, port, SSH handshake, login, reading /proc) and says exactly which one failed and why.
-- Host key: the first test shows the server's SSH key fingerprint; monitoring starts only after you tick "I trust this key". A different key later stops the server with "Host key changed" until an administrator approves it again.
-- Compatibility: Modern (default) uses only current algorithms. Legacy server also allows the old ones (SHA-1 key exchange, ssh-rsa, CBC ciphers) for that server only; use it when the test says no algorithm is in common.
-- Server views: Overview, Processes, Services (systemd or SysV: state, status text, start / stop / restart), Storage (space, inodes, disk busy %), Network (interfaces, TCP states, listening ports), Logs (system journal, kernel messages, the usual log files and paths an administrator adds; follow and filter) and Terminal.
-- Alerts: built-in rules (unreachable, CPU, memory, disk, inodes, swap, load per core, I/O wait, failed services) fire after the value stays past the threshold for the given time and clear after two good readings; edit them in Alerts > Alert rules and acknowledge firing ones.
-- Actions are off until enabled in Infrastructure > Settings: sending signals to processes, starting and stopping services, and the interactive terminal (SSH servers only). Every action and terminal session is written to the audit log.
-- Long-term history of every server is also in Grafana (dashboard "infrastructure (servers)").
+The settings an administrator may change while the application runs, in four groups:
 
-### Access control for Remote Access
+| Group | Setting | Default |
+|---|---|---|
+| Sign-in | Two-step sign-in required for: nobody, administrators, or everyone | nobody |
+| | hCaptcha site key and secret key: empty uses the built-in picture captcha after failed sign-ins | empty |
+| Team Workspace storage | Storage per person; largest shared file | 10,240 MB; 64 MB |
+| Backups | Time between automatic backups; recent backups kept; daily and manual backups kept for; backups made before updates kept; size limit of all backups | 6 hours; 8; 30 days; 5; 50 GB |
+| Audit log | Audit events kept for | 90 days |
 
-Infrastructure > Access decides who reaches which server and how. People can only open servers listed here, with the stored credentials, and cannot type an address of their own: there are no tunnels and no port forwarding, so the application cannot be used to get around your firewall.
+- Each row says what the setting does, its current value, whether it is still the default, when a change takes effect and who changed it last. The small grey name (for example `BACKUP_INTERVAL_HOURS`) is the setting's technical name.
+- **Change** opens a dialog made for the kind of value: a choice, a number with its unit and allowed range (a value outside it cannot be saved), a line of text, or a secret (never shown again once saved). **Use the default** puts the default back.
+- A saved value is checked again on the server, stored in the database, written to the audit log, announced to the other administrators and applied on every backend within about a second. **Check all backends** confirms that every running backend uses the current values.
+- Install settings are not here: the database and Redis addresses, the host name, TLS certificates and resource sizes are set on the server (`docker/.env`, `./manage.sh`), because the application needs them before it can start and a wrong value could not be fixed from this page. See [Configuration](CONFIGURATION.md).
 
-![Access: how access works, the networks for everyone, live sessions with End, and the grant matrix (person × server)](images/ra_access.png)
+### Secrets
 
-- Click a cell to give a person Terminal, Desktop (RDP / VNC) and Files on that server, optionally until a date; clear everything to remove the access. With a desktop, two more rights can be ticked: Clipboard (copy and paste text between the person's computer and the desktop) and Drop files (put files into the session drive of a Windows desktop). Both are off unless ticked. Copying files out of a desktop, printing and the microphone are never possible. The change applies to the next connection, and an open session stops when its access is removed.
-- Networks for everyone (allowed_networks): sessions may only go to addresses inside these networks; empty means no limit. Administrators are bound by it too.
-- Networks per person: a narrower list for one person (shown under the name). Every address the server name resolves to must be inside both lists, checked at each connection; the desktop connection is pinned to the address that was checked, and a server reached through a jump host also needs the jump host inside the networks for everyone.
-- Live sessions lists every terminal and desktop open right now (person, server, kind, how long); End stops one within about 2 seconds and the person sees why. Open sessions are also re-checked: removing the access, changing networks, turning remote sessions off or disabling the server ends them at once, and an end date ends them within 15 seconds.
-- Remote sessions as a whole are switched on and off in Infrastructure > Settings (“Remote sessions”); “Record desktop sessions” keeps a recording of every Windows / VNC session in the gateway volume. “When access cannot be checked” says how long an open session may go on while its access cannot be checked (the database or name resolution not answering) before it is closed for safety; “Open a session only when” says whether a session may start when its opening cannot be written to the audit log.
+![Configuration › Secrets: status only, never values](images/cfg_secrets.png)
 
-Adding a Windows machine: choose Windows, tick Remote Desktop (RDP), fill the host, user (DOMAIN\user or user), password, port (3389) and, if needed, the domain and security mode (Any, NLA, TLS, RDP). Windows and VNC machines are reached, not monitored; a Linux server can be reached only (monitoring off) or both.
-
-## Configuration tab: system settings and infrastructure secrets
-
-![Configuration › System: every runtime setting with its effective value](images/cfg_system.png)
-
-![Configuration > Infrastructure secrets: status only, never values](images/cfg_secrets.png)
-
-- Configuration > System lists every runtime setting (session rules, MFA policy, captcha, backup retention, audit retention, workspace quotas and so on) with its effective value, where it comes from (default, environment or database), who changed it last and when it applies. Use the pencil to change one.
-- Every value is validated on the server before it is stored: a number must be a whole number inside its allowed range, a switch must be true or false, an unknown key is refused. A refused value shows the reason in a message and nothing is saved. Secret settings (such as the captcha secret key) are stored encrypted, shown empty and never returned.
-- A saved value is stored in the database, written to the audit log (event "config changed", warning level), announced to the other admins and applied on every backend; the note after saving says when ("at once", "on the next backup run" and so on). The "N/N backends in sync" chip and the Verify on all backends button compare a fingerprint of the settings on every backend process: if one is behind, the chip turns amber.
+The passwords and keys of the stack (database password, Redis password, encryption key, backup passphrase, Grafana administrator password): for each, which services use it, whether this backend can see it, its length, a short fingerprint to check that every service holds the same one, whether it looks weak, and the command that changes it on the server. Values are never shown.
 
 ## Admin Panel (administrators)
 
@@ -131,14 +95,16 @@ Adding a Windows machine: choose Windows, tick Remote Desktop (RDP), fill the ho
 - Create, edit, deactivate and delete users; set the role to User or Admin. A role change applies at once to the person's open sessions: their tabs appear or disappear without a new sign-in and the change is written to the audit log.
 - An admin password reset forces the person to choose a new password at the next sign-in and ends all their sessions. Deactivating a user ends their sessions immediately.
 - Administrators can be signed in on many computers; their sign-ins and those of other administrators are visible in the Logs tab.
-- Tab access: a grid of people and main tabs; a click hides or shows one tab for one person, saved at once and applied in their open sessions (the screen moves to a tab they have). Administrators always see every tab, and one tab always stays visible.
+- **Tabs**: the Tabs button in a person's row (also in the row's right-click menu) opens a switch for each main tab they may be given. Save applies at once in their open sessions (the screen moves to a tab they still have) and the server refuses the requests of a tab that is off. The button shows how many tabs are off. Home is always on, administrators always have every tab, and one tab always stays on.
+
+![Tabs of one person: a switch per tab](images/admin_tabs.png)
 
 ## Logs
 
 ![Logs: the audit trail with newer/older paging](images/logs.png)
 
-- Everyone sees their own events: sign-ins (with IP), "signed in from another system" notices, remote sessions, password changes and logouts.
-- Administrators see every user's events, including failed sign-ins and lockouts, user changes (created, updated, role changed, deactivated, deleted), System Configuration changes and the sign-ins of other administrators.
+- Everyone sees their own events: sign-ins (with IP), "signed in from another system" notices, password changes and logouts.
+- Administrators see every user's events, including failed sign-ins and lockouts, user changes (created, updated, role changed, deactivated, deleted), changes to the settings and the sign-ins of other administrators.
 - Choose to show the last 10, 20, 50 or 100 entries; Newer / Older buttons page through the history.
 
 ## Personalise, profile, tour and language

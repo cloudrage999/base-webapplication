@@ -1,14 +1,14 @@
 import { SlidersHorizontal, KeyRound } from 'lucide-react'
 import { useAuthStore } from '@/store/auth'
 import { SubTabs, useSub } from '@/components/ui/SubTabs'
-import { SystemConfigSection, InfraSecretsSection } from './SystemConfigSection'
+import { SystemConfigSection, SecretsSection } from './SystemConfigSection'
 import { PRODUCT_SETTINGS } from '@/app/product'
 
 // Configuration (administrators): the product's own settings sections first (app/product.tsx), then the platform's
-// System configuration (live values, no restart) and Infrastructure secrets (status and rotation of the stack's passwords).
+// Settings (changed while the application runs) and Secrets (status of the stack's passwords and keys, changed on the server).
 const BASE = [
-  { id: 'system', label: 'System', icon: SlidersHorizontal },
-  { id: 'secrets', label: 'Infrastructure secrets', icon: KeyRound },
+  { id: 'system', label: 'Settings', icon: SlidersHorizontal },
+  { id: 'secrets', label: 'Secrets', icon: KeyRound },
 ]
 
 export function ConfigurationTab() {
@@ -23,7 +23,7 @@ export function ConfigurationTab() {
       <SubTabs id="cfg" label="Configuration sections" value={sub} onChange={setSub} tabs={tabs} />
       {Own && <Own />}
       {sub === 'system' && <SystemConfigSection />}
-      {sub === 'secrets' && <InfraSecretsSection />}
+      {sub === 'secrets' && <SecretsSection />}
     </div>
   )
 }

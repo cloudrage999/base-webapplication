@@ -7,7 +7,6 @@ import httpx
 
 PUBLIC = {"/api/auth/login", "/api/auth/login-state", "/api/auth/captcha-config", "/api/auth/captcha", "/api/auth/device-login",
           "/api/health", "/health", "/api/auth/verify-captcha", "/api/auth/forget-device",   # forget-device: the device token itself is the credential
-          "/api/remote/dl/{tok}",   # one-time download link (drag to the desktop): the single-use 60 s token is the credential; tested in test_infra
           "/api/auth/mfa/verify"}   # second sign-in step: the single-use 5-minute token from the password step is the credential; tested in test_mfa
 
 
@@ -26,7 +25,7 @@ def _routes():
 def test_every_api_route_requires_auth():
     import main
     routes = _routes()
-    assert len(routes) > 100
+    assert len(routes) > 60          # the sweep found the routes (a broken discovery would pass with none)
     async def go():
         bad = []
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=main.app), base_url="http://t") as c:

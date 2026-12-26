@@ -60,7 +60,7 @@ TLS_HOST="${APP_HOST:-}"
 KEEP_IMAGES="${APP_KEEP_IMAGES:-3}"; KEEP_BACKUPS="${APP_KEEP_BACKUPS:-10}"
 HEALTH_TIMEOUT="${APP_HEALTH_TIMEOUT:-240}"
 HEALTH_GRACE="${APP_HEALTH_GRACE:-180}"            # more time for services that are still starting (not failed) when HEALTH_TIMEOUT runs out
-OPTIONAL_SERVICES="${APP_OPTIONAL_SERVICES:-guacd}" # not needed for the application to work (guacd: remote desktops only): never a reason to roll back
+OPTIONAL_SERVICES="${APP_OPTIONAL_SERVICES-}"       # services the application works without (space-separated): never a reason to roll back
 PGUSER_="${APP_PGUSER:-postgres}"; PGDB_="${APP_PGDB:-app_db}"
 PHASE="preflight"; LOG=""; DEPLOY_DIR=""; BACKUP_FILE=""; UNHEALTHY=""
 BACKUP_UID=10001                                   # docker/backup/Dockerfile: adduser -u 10001
@@ -361,7 +361,6 @@ if [ ! -f "$DEPLOY_DIR/backend/.env" ]; then
 # Values that docker-compose.yml sets explicitly (DATABASE_URL, REDIS_URL, ENVIRONMENT, ...) win over this file.
 # Examples (defaults shown, uncomment to change):
 #WS_BATCH_WINDOW_MS=15
-#REMOTE_MAX_TERMINAL_RECORDING_MB=200
 EOF
 fi
 chmod 600 "$DEPLOY_DIR/backend/.env"
@@ -519,7 +518,7 @@ if [ -n "$CHANGED_SERVICES" ]; then
 fi
 
 PHASE="verify"
-# the application's services decide success; the optional ones (guacd) are waited for afterwards and can only warn
+# the application's services decide success; the optional ones (APP_OPTIONAL_SERVICES) are waited for afterwards and can only warn
 CORE_SERVICES=""; OPT_PRESENT=""
 for s_ in $(dc config --services); do
     case " $OPTIONAL_SERVICES " in *" $s_ "*) OPT_PRESENT="$OPT_PRESENT $s_";; *) CORE_SERVICES="$CORE_SERVICES $s_";; esac
@@ -555,7 +554,7 @@ if [ -n "$OPT_PRESENT" ]; then
     UNHEALTHY=""
     # shellcheck disable=SC2086
     if wait_healthy "$HEALTH_GRACE" $OPT_PRESENT; then note "optional services up:$OPT_PRESENT"
-    else warn "not up yet:$UNHEALTHY -- the application works without it (remote desktops wait for it). Check: $DEPLOY_DIR/manage.sh logs${OPT_PRESENT}"; fi
+    else warn "not up yet:$UNHEALTHY -- the application works without it. Check: $DEPLOY_DIR/manage.sh logs${OPT_PRESENT}"; fi
 fi
 if command -v curl >/dev/null; then
     code="$(curl -ks -o /dev/null -w '%{http_code}' --max-time 10 https://127.0.0.1/health 2>/dev/null || true)"

@@ -7,8 +7,9 @@
   every call is appended to $FAKE_STATE.log so tests can assert ordering.
 Knobs: FAKE_UNHEALTHY=<version> (backends of that version never become healthy), FAKE_MIGRATE_FAIL=1, FAKE_NO_ASYNCPG=1 (image without Python packages),
        FAKE_RUN_FAIL=1 (plain `docker run`), FAKE_PG_DOWN=1 (no running postgres container for `compose ps`),
-       FAKE_GUACD_STATE=<state> (guacd stays in that state, e.g. restarting), FAKE_SLOW=<service>:<n> (that service reports 'starting'
-       for its first n health reads, then healthy)."""
+       FAKE_SVC_STATE=<service>:<state> (that service stays in that state, e.g. restarting), FAKE_ONESHOT=<service>[,...] (those
+       services behave as one-shot jobs: they finish and end 'exited', with FAKE_ONESHOT_EXIT as exit code),
+       FAKE_SLOW=<service>:<n> (that service reports 'starting' for its first n health reads, then healthy)."""
 import hashlib, json, os, subprocess, sys
 
 ST = os.environ["FAKE_STATE"]
@@ -151,12 +152,14 @@ if args[:1] == ["compose"]:
             cid = "c_" + s; old = S["containers"].get(cid)
             if old and old["image_tag"] == tag and not force: continue
             health = "healthy"
-            if s in ("spool-init", "guacd-init"): health = os.environ.get("FAKE_ONESHOT_STATE", "exited")      # one-shot job: finishes, state 'exited'
-            if s == "guacd" and os.environ.get("FAKE_GUACD_STATE"): health = os.environ["FAKE_GUACD_STATE"]
+            oneshot = s in os.environ.get("FAKE_ONESHOT", "").split(",")
+            if oneshot: health = os.environ.get("FAKE_ONESHOT_STATE", "exited")      # one-shot job: finishes, state 'exited'
+            fs = os.environ.get("FAKE_SVC_STATE", "")
+            if fs.partition(":")[0] == s: health = fs.partition(":")[2]
             if os.environ.get("FAKE_UNHEALTHY") and tag.endswith(":" + os.environ["FAKE_UNHEALTHY"]) and s.startswith("backend"): health = "unhealthy"
             S["containers"][cid] = {"name": svcs[s].get("container_name", "appbase-" + s.replace("_", "-") + "-1"), "image_tag": tag,
                                     "image_id": S["images"][tag], "health": health,
-                                    "exit": int(os.environ.get("FAKE_ONESHOT_EXIT", "0")) if s in ("spool-init", "guacd-init") else 0,
+                                    "exit": int(os.environ.get("FAKE_ONESHOT_EXIT", "0")) if oneshot else 0,
                                     "labels": {"com.docker.compose.project.working_dir": cwd, "com.docker.compose.service": s}}
             if s == "postgres" and "appbase_postgres-data" not in S["volumes"]: S["volumes"].append("appbase_postgres-data")
             open(ST + ".log", "a").write(f"   (container {s} created from {tag})\n")

@@ -2,38 +2,195 @@ import { InfoTip } from '@/components/ui/hint'
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { Pencil, Settings2 } from 'lucide-react'
+import { Archive, Check, HardDrive, KeyRound, LogIn, Pencil, RotateCcw, ScrollText, Settings2, SlidersHorizontal, type LucideIcon } from 'lucide-react'
 import { apiFetch } from '@/lib/api'
+import { cn } from '@/lib/utils'
 import { Card, CardContent, CardHeader, SectionPill } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
 import { PasswordInput } from '@/components/ui/password-input'
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog'
 import type { SystemConfigListResponse, SystemConfigRow } from '@/types/api'
 
+// Configuration > Settings: the settings an administrator may change while the application runs, grouped, in plain words.
+// Install settings (database, Redis, the host name, TLS) and the stack's passwords are not here: they are set on the server
+// (docker/.env) because the application needs them before it can start; Configuration > Secrets shows their health.
 
-export function keyTone(key: string) {
-  const k = key.toUpperCase()
-  if (k.startsWith('REDIS')) return { label: 'Redis', bar: 'bg-rose-500', chip: 'bg-rose-100 text-rose-700' }
-  if (k.startsWith('SESSION') || k.includes('PASSWORD') || k.includes('LOGIN') || k.startsWith('MFA')) return { label: 'Sign-in', bar: 'bg-indigo-500', chip: 'bg-indigo-100 text-indigo-700' }
-  if (k.includes('CAPTCHA')) return { label: 'Captcha', bar: 'bg-teal-500', chip: 'bg-teal-100 text-teal-700' }
-  if (k.includes('AUDIT') || k.includes('LOG')) return { label: 'Audit', bar: 'bg-sky-500', chip: 'bg-sky-100 text-sky-700' }
-  return { label: 'System', bar: 'bg-violet-500', chip: 'bg-violet-100 text-violet-700' }
+const GROUP_ICON: Record<string, { icon: LucideIcon; color: 'indigo' | 'green' | 'amber' | 'blue' | 'teal' }> = {
+  'Sign-in': { icon: LogIn, color: 'indigo' },
+  'Team Workspace storage': { icon: HardDrive, color: 'green' },
+  Backups: { icon: Archive, color: 'amber' },
+  'Audit log': { icon: ScrollText, color: 'blue' },
 }
 
-export function InfraSecretsSection() {
+/** The value as a person reads it: "6 hours", "Administrators", "set" / "not set" for a secret. */
+function shown(row: SystemConfigRow, value = row.value ?? '') {
+  if (row.is_secret) return value ? 'set' : 'not set'
+  if (row.kind === 'choice') return row.choices?.find((c) => c[0] === value)?.[1] ?? value
+  if (row.kind === 'int') return value === '' ? '—' : `${Number(value).toLocaleString()}${row.unit ? ` ${row.unit}` : ''}`
+  return value || 'empty'
+}
+
+function SettingRow({ row, onEdit }: { row: SystemConfigRow; onEdit: () => void }) {
+  const isDefault = !row.is_secret && (row.value ?? '') === (row.default ?? '')
+  return (
+    <div className="flex flex-wrap items-center gap-x-6 gap-y-2 py-3.5" data-setting={row.key}>
+      <div className="min-w-[16rem] flex-1">
+        <div className="text-sm font-bold text-gray-900">{row.label ?? row.key}</div>
+        <p className="mt-0.5 max-w-2xl text-xs leading-relaxed text-gray-500">{row.description}</p>
+        <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-gray-400">
+          <code className="font-mono" title="The name of this setting (also used by ./manage.sh and in the environment)">{row.key}</code>
+          {row.applies && <span>takes effect {row.applies}</span>}
+          {row.updated_by && <span>changed by {row.updated_by}{row.updated_at ? ` · ${new Date(row.updated_at).toLocaleString()}` : ''}</span>}
+          {row.source === 'environment' && <span title="No value saved here: the value comes from the server's environment">from the server's environment</span>}
+        </div>
+      </div>
+      <div className="flex shrink-0 items-center gap-2">
+        <span className={cn('whitespace-nowrap rounded-lg px-2.5 py-1 text-sm font-semibold tabular-nums ring-1',
+          row.is_secret ? (row.value ? 'bg-emerald-50 text-emerald-800 ring-emerald-200' : 'bg-gray-50 text-gray-500 ring-gray-200')
+            : 'bg-primary/5 text-gray-900 ring-primary/20')}>
+          {row.is_secret && <KeyRound className="me-1 inline h-3.5 w-3.5 align-[-2px]" aria-hidden />}{shown(row)}
+        </span>
+        {!row.is_secret && <span className={cn('w-14 text-[11px]', isDefault ? 'text-gray-400' : 'font-semibold text-amber-700')}>{isDefault ? 'default' : 'changed'}</span>}
+        <Button variant="outline" size="sm" onClick={onEdit} aria-label={`Change ${row.label ?? row.key}`}><Pencil className="h-3.5 w-3.5" />Change</Button>
+      </div>
+    </div>
+  )
+}
+
+function EditDialog({ row, onClose }: { row: SystemConfigRow | null; onClose: () => void }) {
+  const qc = useQueryClient()
+  const [value, setValue] = useState('')
+  const [forKey, setForKey] = useState<string | null>(null)
+  if (row && forKey !== row.key) { setForKey(row.key); setValue(row.is_secret ? '' : row.value ?? '') }
+  const save = useMutation({
+    mutationFn: (v: string) => apiFetch<{ note?: string }>('/api/admin/config', { method: 'PUT', body: { key: row!.key, value: v } }),
+    onSuccess: (r) => {
+      qc.invalidateQueries({ queryKey: ['admin', 'system-config'] })
+      toast.success(`${row!.label ?? row!.key} saved`, { description: r?.note })
+      onClose()
+    },
+    onError: (err: Error) => toast.error(err.message),
+  })
+  const num = row?.kind === 'int'
+  const n = Number(value)
+  const bad = num && (value.trim() === '' || !Number.isInteger(n) || (row?.min != null && n < row.min) || (row?.max != null && n > row.max))
+  return (
+    <Dialog open={!!row} onOpenChange={(o) => { if (!o) { setForKey(null); onClose() } }}>
+      <DialogContent className="max-w-lg">
+        <DialogHeader className="flex-col items-start gap-1">
+          <DialogTitle>{row?.label ?? row?.key}</DialogTitle>
+          <DialogDescription className="text-sm font-normal text-gray-500">{row?.description}</DialogDescription>
+        </DialogHeader>
+        {row && (
+          <form id="setting-form" onSubmit={(e) => { e.preventDefault(); if (!bad) save.mutate(value) }} className="space-y-2">
+            {row.kind === 'choice' && (
+              <div role="radiogroup" aria-label={row.label} className="grid gap-2">
+                {row.choices?.map(([id, label]) => (
+                  <button key={id} type="button" role="radio" aria-checked={value === id} onClick={() => setValue(id)}
+                    className={cn('flex items-center gap-3 rounded-xl border p-3 text-start text-sm transition-colors',
+                      value === id ? 'border-primary bg-primary/5 font-bold text-gray-900' : 'border-border hover:border-primary/60')}>
+                    <span className={cn('grid h-5 w-5 shrink-0 place-items-center rounded-full border-2', value === id ? 'border-primary bg-primary text-white' : 'border-gray-300')}>
+                      {value === id && <Check className="h-3 w-3" aria-hidden />}
+                    </span>{label}
+                  </button>
+                ))}
+              </div>
+            )}
+            {num && (
+              <div>
+                <div className="flex items-center gap-2">
+                  <Input type="number" inputMode="numeric" autoFocus value={value} min={row.min ?? undefined} max={row.max ?? undefined}
+                    onChange={(e) => setValue(e.target.value)} aria-label={row.label} aria-invalid={bad || undefined} className="max-w-[12rem] tabular-nums" />
+                  {row.unit && <span className="text-sm font-semibold text-gray-600">{row.unit}</span>}
+                </div>
+                <p className={cn('mt-1.5 text-xs', bad ? 'font-semibold text-danger' : 'text-gray-500')}>
+                  A whole number from {row.min?.toLocaleString()} to {row.max?.toLocaleString()}. Default: {shown(row, row.default ?? '')}.
+                </p>
+              </div>
+            )}
+            {row.kind === 'text' && <Input autoFocus value={value} onChange={(e) => setValue(e.target.value)} aria-label={row.label} placeholder="Empty" />}
+            {row.is_secret && (
+              <div>
+                <PasswordInput autoFocus value={value} onChange={(e) => setValue(e.target.value)} placeholder="New value" aria-label={row.label} />
+                <p className="mt-1.5 text-xs text-gray-500">The current value is never shown. Saving an empty value removes it.</p>
+              </div>
+            )}
+          </form>
+        )}
+        <DialogFooter className="items-center gap-2 sm:justify-between">
+          {row && !row.is_secret && row.default != null && value !== row.default
+            ? <Button variant="ghost" size="sm" onClick={() => setValue(row.default ?? '')}><RotateCcw className="h-3.5 w-3.5" />Use the default</Button>
+            : <span />}
+          <div className="flex gap-2">
+            <Button variant="outline" onClick={onClose}>Cancel</Button>
+            <Button type="submit" form="setting-form" disabled={save.isPending || !!bad}>{save.isPending ? 'Saving…' : 'Save'}</Button>
+          </div>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+export function SystemConfigSection() {
+  const [editing, setEditing] = useState<SystemConfigRow | null>(null)
+  const { data, isLoading, error } = useQuery({
+    queryKey: ['admin', 'system-config'],
+    queryFn: () => apiFetch<SystemConfigListResponse>('/api/admin/config'),
+  })
+  const rows = data?.config ?? []
+  const groups = [...new Set(rows.map((r) => r.group ?? 'Other'))]
+
+  const [verify, setVerify] = useState<{ all_ok?: boolean; backends?: { instance: string; ok: boolean; version: string; applied_at: number }[] } | null>(null)
+  const verifyAll = async () => {
+    try {
+      const r = await apiFetch<NonNullable<typeof verify>>('/api/admin/config/verify')
+      setVerify(r)
+      toast[r.all_ok ? 'success' : 'warning'](r.all_ok ? `All ${r.backends?.length} backend(s) use the current settings` : 'A backend has not applied the latest change yet: check again in a few seconds')
+    } catch (e) { toast.error((e as Error).message) }
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-border bg-surface/80 px-4 py-3 text-sm text-gray-600">
+        <SlidersHorizontal className="h-4 w-4 shrink-0 text-primary" aria-hidden />
+        <span className="min-w-[14rem] flex-1">Settings you can change while the application runs. A change applies on every backend within about a second and is written to the audit log.</span>
+        {verify?.backends && (
+          <span className={cn('rounded-full px-2 py-0.5 text-xs font-bold', verify.all_ok ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-800')}
+            title={verify.backends.map((b) => `${b.instance}: ${b.ok ? 'up to date' : 'NOT up to date'}`).join('\n')}>
+            {verify.backends.filter((b) => b.ok).length}/{verify.backends.length} backends in sync
+          </span>
+        )}
+        <Button size="sm" variant="outline" onClick={verifyAll} title="Ask every running backend whether it uses the current values">Check all backends</Button>
+      </div>
+      {error && <p className="p-4 text-center text-danger">Could not load the settings: {(error as Error).message}</p>}
+      {!error && isLoading && <p className="p-4 text-center text-gray-400">Loading…</p>}
+      {groups.map((g) => {
+        const look = GROUP_ICON[g] ?? { icon: Settings2, color: 'teal' as const }
+        return (
+          <Card key={g} noFold data-setting-group={g}>
+            <CardHeader className="border-none pb-0"><SectionPill icon={look.icon} color={look.color} className="mb-0">{g}</SectionPill></CardHeader>
+            <CardContent className="divide-y divide-border pt-1">
+              {rows.filter((r) => (r.group ?? 'Other') === g).map((r) => <SettingRow key={r.key} row={r} onEdit={() => setEditing(r)} />)}
+            </CardContent>
+          </Card>
+        )
+      })}
+      <EditDialog row={editing} onClose={() => setEditing(null)} />
+    </div>
+  )
+}
+
+export function SecretsSection() {
   const { data, error } = useQuery({
     queryKey: ['admin', 'secrets-status'],
-    queryFn: () => apiFetch<{ secrets: { name: string; used_by: string; rotate: string; visible: boolean; source: string; length: number | null; fingerprint: string | null; weak: boolean }[]; note: string }>('/api/admin/secrets-status'),
+    queryFn: () => apiFetch<{ secrets: { name: string; label?: string; used_by: string; rotate: string; visible: boolean; source: string; length: number | null; fingerprint: string | null; weak: boolean }[]; note: string }>('/api/admin/secrets-status'),
   })
-  const INFO = 'These passwords and keys are needed before the app can even reach its database, so they live on the host (docker/.env, handed to containers as Docker secrets) and are changed with the commands below. Values are never shown, only a fingerprint so you can check that everything holds the same one. Application-level keys (Redis URL, captcha, session limits, …) are edited in System Configuration above.'
+  const INFO = 'These passwords and keys are needed before the application can reach its own database, so they are kept on the server (docker/.env, handed to the containers as Docker secrets) and changed there with the command shown. Values are never shown: the fingerprint lets you check that every service holds the same one.'
   return (
     <Card noFold className="border-t-4 border-t-rose-400">
       <CardHeader className="flex flex-wrap items-center justify-between gap-2 border-none pb-0">
-        <SectionPill icon={Settings2} color="pink" className="mb-0">
-          Infrastructure secrets (status only)
-        </SectionPill>
+        <SectionPill icon={KeyRound} color="pink" className="mb-0">Secrets of the stack (status only)</SectionPill>
         <InfoTip text={INFO} />
       </CardHeader>
       <CardContent>
@@ -50,8 +207,8 @@ export function InfraSecretsSection() {
                 </thead>
                 <tbody>{data.secrets.map((x, idx) => (
                   <tr key={x.name} className={`border-b border-slate-100 align-top transition-colors last:border-0 hover:bg-rose-50/70 ${idx % 2 ? 'bg-slate-50/60' : 'bg-surface'}`}>
-                    <td className="p-3"><div className="flex items-center gap-2.5"><span className={`h-7 w-1.5 shrink-0 rounded-full ${x.weak ? 'bg-rose-500' : x.visible ? 'bg-emerald-400' : 'bg-slate-300'}`} />
-                      <code className="rounded-md bg-slate-100 px-2 py-1 font-mono text-[12.5px] font-semibold text-slate-800">{x.name}</code></div></td>
+                    <td className="p-3"><div className="flex items-start gap-2.5"><span className={`mt-0.5 h-8 w-1.5 shrink-0 rounded-full ${x.weak ? 'bg-rose-500' : x.visible ? 'bg-emerald-400' : 'bg-slate-300'}`} />
+                      <span><span className="block font-bold text-gray-900">{x.label ?? x.name}</span><code className="font-mono text-[11px] text-gray-400">{x.name}</code></span></div></td>
                     <td className="p-3 text-slate-700">{x.used_by}</td>
                     <td className="p-3"><span className="rounded-md bg-violet-100 px-1.5 py-0.5 text-[11px] font-bold text-violet-700">{x.source}</span></td>
                     <td className="num p-3">{x.length ?? '—'}</td>
@@ -67,151 +224,6 @@ export function InfraSecretsSection() {
           </div>
         )}
       </CardContent>
-    </Card>
-  )
-}
-
-export function SystemConfigSection() {
-  const queryClient = useQueryClient()
-  const [editingRow, setEditingRow] = useState<SystemConfigRow | null>(null)
-  const [editValue, setEditValue] = useState('')
-
-  const { data, isLoading, error } = useQuery({
-    queryKey: ['admin', 'system-config'],
-    queryFn: () => apiFetch<SystemConfigListResponse>('/api/admin/config'),
-  })
-  const rows = data?.config ?? []
-
-  const saveMutation = useMutation({
-    mutationFn: ({ key, value }: { key: string; value: string }) =>
-      apiFetch<{ note?: string }>('/api/admin/config', { method: 'PUT', body: { key, value } }),
-    onSuccess: (r) => {
-      queryClient.invalidateQueries({ queryKey: ['admin', 'system-config'] })
-      toast.success('Configuration updated' + (r?.note ? ` — ${r.note}` : ''))
-      setEditingRow(null)
-      setTimeout(() => verifyAll(true), 2500)      // give the other backends their ~1 s, then check they all took it
-    },
-    onError: (err: Error) => toast.error(`Failed to update configuration: ${err.message}`),
-  })
-
-  const [verify, setVerify] = useState<{ all_ok?: boolean; backends?: { instance: string; ok: boolean; version: string; applied_at: number }[]; redis?: boolean } | null>(null)
-  const verifyAll = async (quiet = false) => {
-    try {
-      const r = await apiFetch<NonNullable<typeof verify>>('/api/admin/config/verify')
-      setVerify(r)
-      if (!quiet) toast[r.all_ok ? 'success' : 'warning'](r.all_ok ? `All ${r.backends?.length} backend(s) use the current configuration` : 'Some backends have not applied the latest change yet — check again in a few seconds')
-      else if (!r.all_ok) toast.warning('A backend has not applied the change yet — press “Verify on all backends”')
-    } catch (e) { if (!quiet) toast.error((e as Error).message) }
-  }
-
-  const openEdit = (row: SystemConfigRow) => {
-    setEditingRow(row)
-    setEditValue(row.is_secret ? '' : row.value ?? '')
-  }
-
-  return (
-    <Card className="border-t-4 border-t-amber-400">
-      <CardHeader className="flex flex-wrap items-center justify-between gap-2 border-none pb-0">
-        <SectionPill icon={Settings2} color="amber" className="mb-0">
-          System Configuration
-        </SectionPill>
-        <div className="flex flex-wrap items-center gap-2 text-xs">
-          {verify?.backends && (
-            <span className={`rounded-full px-2 py-0.5 font-bold ${verify.all_ok ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-800'}`}
-              title={verify.backends.map((b) => `${b.instance}: ${b.ok ? 'up to date' : 'NOT up to date'} (v${b.version})`).join('\n')}>
-              {verify.all_ok ? '✓' : '⚠'} {verify.backends.filter((b) => b.ok).length}/{verify.backends.length} backends in sync
-            </span>
-          )}
-          <Button size="sm" variant="outline" onClick={() => verifyAll(false)}>Verify on all backends</Button>
-        </div>
-      </CardHeader>
-      <CardContent>
-        {error && <p className="p-4 text-center text-danger">Failed to load system configuration: {(error as Error).message}</p>}
-        {!error && isLoading && <p className="p-4 text-center text-gray-400">Loading system configuration…</p>}
-        {!error && !isLoading && rows.length === 0 && (
-          <p className="p-4 text-center text-gray-500">No configuration keys found.</p>
-        )}
-        {!error && rows.length > 0 && (
-          <div className="overflow-x-auto">
-            <div className="overflow-hidden rounded-2xl border border-violet-100 shadow-sm">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="bg-fill-primary text-start text-xs uppercase tracking-wider text-white">
-                  <th className="p-3.5 font-bold">Key</th>
-                  <th className="p-3.5 font-bold">Current Value</th>
-                  <th className="p-3.5 font-bold">Takes effect</th>
-                  <th className="w-20 p-3.5 text-center font-bold">Edit</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((row, idx) => {
-                  const tone = keyTone(row.key)
-                  return (
-                    <tr key={row.key} className={`group border-b border-slate-100 transition-colors last:border-0 hover:bg-violet-50/70 ${idx % 2 ? 'bg-slate-50/60' : 'bg-surface'}`}>
-                      <td className="p-3">
-                        <div className="flex items-center gap-2.5">
-                          <span className={`h-8 w-1.5 shrink-0 rounded-full ${tone.bar}`} />
-                          <span className={`rounded-md px-1.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wide ${tone.chip}`}>{tone.label}</span>
-                          <code title={row.description ?? ''} className="cursor-help rounded-md bg-slate-100 px-2 py-1 font-mono text-[12.5px] font-semibold text-slate-800">
-                            {row.key}
-                          </code>
-                        </div>
-                      </td>
-                      <td className="p-3">
-                        {row.is_secret ? (
-                          <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-2.5 py-1 text-xs font-bold text-amber-800">
-                            🔒 hidden ({row.value ? 'set' : 'not set'})
-                          </span>
-                        ) : row.value ? (
-                          <span className="inline-block max-w-[420px] truncate rounded-lg bg-emerald-50 px-2.5 py-1 font-mono text-[12.5px] font-semibold text-emerald-800 ring-1 ring-emerald-200">
-                            {row.value}
-                          </span>
-                        ) : (
-                          <span className="rounded-lg bg-slate-100 px-2.5 py-1 text-xs italic text-slate-400">(empty)</span>
-                        )}
-                      </td>
-                      <td className="p-3 text-xs text-slate-600">{row.applies ?? 'at once'}</td>
-                      <td className="p-3 text-center">
-                        <Button variant="ghost" size="icon" title="Edit" className="text-violet-600 hover:bg-violet-100" onClick={() => openEdit(row)}>
-                          <Pencil className="h-3.5 w-3.5" />
-                        </Button>
-                      </td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
-            </div>
-          </div>
-        )}
-      </CardContent>
-
-      <Dialog open={Boolean(editingRow)} onOpenChange={(o) => !o && setEditingRow(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Edit {editingRow?.key}</DialogTitle>
-          </DialogHeader>
-          <div className="space-y-1.5">
-            <Label>{editingRow?.is_secret ? 'New Value (write-only — current value cannot be shown)' : 'Value'}</Label>
-            {editingRow?.is_secret ? (
-              <PasswordInput value={editValue} onChange={(e) => setEditValue(e.target.value)} placeholder="New value" />
-            ) : (
-              <Input value={editValue} onChange={(e) => setEditValue(e.target.value)} placeholder="New value" />
-            )}
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setEditingRow(null)}>
-              Cancel
-            </Button>
-            <Button
-              onClick={() => editingRow && saveMutation.mutate({ key: editingRow.key, value: editValue })}
-              disabled={saveMutation.isPending}
-            >
-              Save
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
     </Card>
   )
 }

@@ -1,7 +1,7 @@
 -- backend/schema.sql: the database of a fresh install.
 -- Applied by the postgres container (docker-entrypoint-initdb.d) on a BRAND NEW volume only. Later changes ship as forward-only
 -- files in scripts/migrations/ (applied by scripts/migrate.py, also automatically when a backend starts, see auto_migrate.py).
--- Feature tables (Team Workspace, Infrastructure, Remote Access, tab access) are created by their modules on first start.
+-- Feature tables (Team Workspace, tab access) are created by their modules on first start.
 -- After a fresh install, create the first administrator with scripts/reset_admin_password.py.
 
 CREATE TABLE IF NOT EXISTS users (

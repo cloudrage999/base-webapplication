@@ -30,21 +30,10 @@ def ctl() -> Optional[redis.Redis]:
 
 
 async def init_redis():
-    """
-    Initialize Redis connection. URL is resolved via app_config
-    (database value -> env var -> default) rather than reading
-    settings.REDIS_URL directly, so it is editable from the Configuration
-    tab's System Configuration section without touching .env.
-    """
+    """Initialize the Redis connection from REDIS_URL in the environment (an install setting, docker/.env): it is not
+    editable in the web UI, because a wrong value would stop the next start and could not be fixed from there."""
     global redis_client, control_redis
-    try:
-        from app_config import get_config
-        redis_url = await get_config("REDIS_URL")
-        from config import inject_password
-        redis_url = inject_password(redis_url, settings.REDIS_PASSWORD)
-    except Exception as e:
-        logger.warning(f"app_config unavailable during Redis init, using fallback: {e}")
-        redis_url = settings.REDIS_URL
+    redis_url = settings.REDIS_URL                 # the password is already in it (config.py)
 
     try:
         # The pool is bounded (redis.from_url() alone would grow it without limit under a burst). The default of 500

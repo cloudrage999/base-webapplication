@@ -44,7 +44,7 @@ ok "monitoring configs, docs and manage.sh laid down, no files of components the
 ok "backups/ traversable by the backup container, auto/ handed to uid 10001 via the backup image" "[ \"\$(stat -c %a $S/backups)\" = 711 ] && [ -d $S/backups/auto ] && grep -q 'run --rm --network none --user 0:0 .*appbase-backup:v1.*10001:10001 /backups/auto' $FAKE_STATE.log"
 ok "APP_VERSION=v1 in .env, .deployed-version, history.log" "grep -q '^APP_VERSION=v1\$' $E && [ \"\$(cat $S/.deployed-version)\" = v1 ] && grep -q '|v1|fresh|' $S/releases/history.log"
 ok "no backup on a fresh install; migration ran BEFORE the services were switched" "! grep -q pg_dump $FAKE_STATE.log && [ \"\$(lineno ' run --rm --no-deps')\" -lt \"\$(lineno 'remove-orphans')\" ]"
-ok "all 3 application images + third-party started from the real compose file" "python3 -I -c \"import json;c=json.load(open('$FAKE_STATE'))['containers'];t={v['image_tag'] for v in c.values()};import sys;sys.exit(0 if {'appbase-backend:v1','appbase-backup:v1','appbase-dockerhealth:v1'} <= t and len(c)>=17 else 1)\""
+ok "all 3 application images + third-party started from the real compose file" "python3 -I -c \"import json;c=json.load(open('$FAKE_STATE'))['containers'];t={v['image_tag'] for v in c.values()};import sys;sys.exit(0 if {'appbase-backend:v1','appbase-backup:v1','appbase-dockerhealth:v1'} <= t and len(c)>=16 else 1)\""
 ok "no admin existed + no terminal -> nothing created, no default password anywhere, operator told to run manage.sh reset-admin" "! grep -q reset_admin_password.py $FAKE_STATE.log && ! grep -q 'admin123' $T/o.txt && grep -q 'manage.sh reset-admin' $T/o.txt"
 ok "tells the operator to back up the secrets" "grep -q 'secretsctl.sh backup' $T/o.txt"
 ok "import log written" "grep -q 'import of v1' $S/releases/import.log"
@@ -180,16 +180,16 @@ B="$(unb r1)"; ( cd "$B" && ./import-on-offline.sh --dir "$T/srvJ" --yes --skip-
 [ $rc = 0 ] || tail -8 "$T/o.txt"; ok "fresh install exits 0" "[ $rc = 0 ]"
 ok "preflight-check.sh installed next to manage.sh" "[ -x $T/srvJ/preflight-check.sh ]"
 ( cd "$T/srvJ/docker" && HOST_RAM_MB=16384 HOST_CPUS=8 NO_RECREATE=1 ./resourcectl.sh plan ) > "$T/o.txt" 2>&1
-ok "resourcectl sizes the backends, Postgres, Redis and the desktop gateway, and only services of this stack" "grep -q '^BACKEND_MEM=' $T/o.txt && grep -q '^GUACD_MEM=' $T/o.txt && grep -q '^POSTGRES_MEM=' $T/o.txt && ! grep -E '^[A-Z_]+_MEM=' $T/o.txt | grep -qvE '^(BACKEND|POSTGRES|POSTGRES_REPLICA|PG_WORK|GUACD|NGINX|REDIS|PROMETHEUS|GRAFANA|ALERTMANAGER)_MEM='"
+ok "resourcectl sizes the backends, Postgres and Redis, and only services of this stack" "grep -q '^BACKEND_MEM=' $T/o.txt && grep -q '^POSTGRES_MEM=' $T/o.txt && ! grep -E '^[A-Z_]+_MEM=' $T/o.txt | grep -qvE '^(BACKEND|POSTGRES|POSTGRES_REPLICA|PG_WORK|NGINX|REDIS|PROMETHEUS|GRAFANA|ALERTMANAGER)_MEM='"
 
-echo "== K. one-shot containers (guacd-init) end 'exited'; exit 0 is success, non-zero is a failure"
+echo "== K. one-shot containers end 'exited'; exit 0 is success, non-zero is a failure (node-exporter plays a one-shot job here)"
 new_state "$T/sK2.json"
-B="$(unb r1)"; ( cd "$B" && APP_HEALTH_TIMEOUT=6 ./import-on-offline.sh --dir "$T/srvK2" --yes --skip-preflight ) > "$T/o.txt" 2>&1; rc=$?
+B="$(unb r1)"; ( cd "$B" && FAKE_ONESHOT=node-exporter APP_HEALTH_TIMEOUT=6 ./import-on-offline.sh --dir "$T/srvK2" --yes --skip-preflight ) > "$T/o.txt" 2>&1; rc=$?
 [ $rc = 0 ] || tail -8 "$T/o.txt"
-ok "an exited one-shot job with exit code 0 does not fail the install" "[ $rc = 0 ] && ! grep -q 'guacd-init(exited' $T/o.txt"
+ok "an exited one-shot job with exit code 0 does not fail the install" "[ $rc = 0 ] && ! grep -q 'node-exporter(exited' $T/o.txt"
 new_state "$T/sK3.json"
-B="$(unb r1)"; ( cd "$B" && FAKE_ONESHOT_EXIT=1 APP_HEALTH_TIMEOUT=4 ./import-on-offline.sh --dir "$T/srvK3" --yes --skip-preflight ) > "$T/o.txt" 2>&1; rc=$?
-ok "a one-shot job that exited NON-zero still fails the install" "[ $rc != 0 ] && grep -q 'guacd-init(exited-failed)' $T/o.txt"
+B="$(unb r1)"; ( cd "$B" && FAKE_ONESHOT=node-exporter FAKE_ONESHOT_EXIT=1 APP_HEALTH_TIMEOUT=4 ./import-on-offline.sh --dir "$T/srvK3" --yes --skip-preflight ) > "$T/o.txt" 2>&1; rc=$?
+ok "a one-shot job that exited NON-zero still fails the install" "[ $rc != 0 ] && grep -q 'node-exporter(exited-failed)' $T/o.txt"
 
 echo "== L. update when backups/ belongs to another uid (chmod not permitted) must not abort"
 mkdir -p "$T/shimc"; printf '#!/bin/sh\nfor a in "$@"; do case "$a" in */backups|*/backups/auto) echo "chmod: changing permissions of $a: Operation not permitted" >&2; exit 1;; esac; done\nexec /bin/chmod "$@"\n' > "$T/shimc/chmod"; chmod +x "$T/shimc/chmod"
@@ -198,14 +198,14 @@ B="$(unb r1)"; ( cd "$B" && PATH="$T/shimc:$PATH" APP_HEALTH_TIMEOUT=6 ./import-
 [ $rc = 0 ] || tail -6 "$T/o.txt"
 ok "an update still succeeds when chmod on backups/ is refused" "[ $rc = 0 ] && ! grep -q 'Operation not permitted' $T/o.txt"
 
-echo "== M. a slow start is waited for; the optional desktop gateway (guacd) only warns, never rolls back"
+echo "== M. a slow start is waited for; an optional service (APP_OPTIONAL_SERVICES, here grafana) only warns, never rolls back"
 new_state "$T/sM1.json"
 B="$(unb r1)"; ( cd "$B" && FAKE_SLOW=backend_1:3 APP_HEALTH_TIMEOUT=3 APP_HEALTH_GRACE=60 ./import-on-offline.sh --dir "$T/srvM1" --yes --skip-preflight ) > "$T/o.txt" 2>&1; rc=$?
 [ $rc = 0 ] || tail -8 "$T/o.txt"
 ok "a backend still 'starting' at the timeout gets the grace period and the install succeeds" "[ $rc = 0 ] && grep -q 'still starting after 3s' $T/o.txt && ! grep -qi 'roll back' $T/o.txt"
 new_state "$T/sM2.json"
-B="$(unb r1)"; ( cd "$B" && FAKE_GUACD_STATE=restarting APP_HEALTH_TIMEOUT=4 APP_HEALTH_GRACE=3 ./import-on-offline.sh --dir "$T/srvM2" --yes --skip-preflight ) > "$T/o.txt" 2>&1; rc=$?
+B="$(unb r1)"; ( cd "$B" && APP_OPTIONAL_SERVICES=grafana FAKE_SVC_STATE=grafana:restarting APP_HEALTH_TIMEOUT=4 APP_HEALTH_GRACE=3 ./import-on-offline.sh --dir "$T/srvM2" --yes --skip-preflight ) > "$T/o.txt" 2>&1; rc=$?
 [ $rc = 0 ] || tail -8 "$T/o.txt"
-ok "guacd not up: the install still succeeds, with a warning naming it, and no rollback" "[ $rc = 0 ] && grep -q 'guacd(restarting)' $T/o.txt && grep -q 'works without it' $T/o.txt && ! grep -qi 'roll back' $T/o.txt"
+ok "optional service not up: the install still succeeds, with a warning naming it, and no rollback" "[ $rc = 0 ] && grep -q 'grafana(restarting)' $T/o.txt && grep -q 'works without it' $T/o.txt && ! grep -qi 'roll back' $T/o.txt"
 
 echo; echo "passed=$PASS failed=$FAIL"; [ "$FAIL" = 0 ]

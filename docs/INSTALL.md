@@ -26,7 +26,7 @@ If you are unsure whether the server counts as A or B, the importer decides for 
 | Item | In the package | Notes |
 |---|---|---|
 | Application images (backend, backup, dockerhealth) | Always | Built from your code |
-| Third-party images (postgres, redis, nginx, guacd, prometheus, grafana, exporters) | Only with `--first-install` or `--full-images` | Needed on a fresh server |
+| Third-party images (postgres, redis, nginx, prometheus, grafana, exporters) | Only with `--first-install` or `--full-images` | Needed on a fresh server |
 | Release files (compose, nginx.conf, monitoring configs, helper scripts, docs) | Always | Replaced on every update; the old copies are kept for rollback |
 | Docker Engine + Compose packages for Ubuntu 24.04 | Only in the transfer folder (`make-transfer-package.sh`) | Installed offline by `INSTALL.sh` |
 | Passwords, tokens, encryption key | Never by default | The server generates its own on first install |
@@ -66,12 +66,12 @@ sudo ./install.sh --dir /opt/appbase --host <ip-or-dns>
 
 ## Backend slots, sizing and capacity
 
-Each `appbase-backend-N` container is one "slot": one copy of the application with its own event loop. A user's long-lived connections (WebSockets, remote terminals and desktops) live inside one slot, so every request of that user must reach the same slot. At login the backend picks the least-loaded live slot and writes it into the session token (`<slot>.<user_id>.<random>`); nginx reads the slot from the token and routes without any lookup. Heartbeats in Redis (every 5 s, 15 s TTL) tell the placement which slots are alive. All slots share Redis and PostgreSQL. Adding users does not add containers; it spreads more users over the slots that exist.
+Each `appbase-backend-N` container is one "slot": one copy of the application with its own event loop. A user's long-lived connections (WebSockets) live inside one slot, so every request of that user must reach the same slot. At login the backend picks the least-loaded live slot and writes it into the session token (`<slot>.<user_id>.<random>`); nginx reads the slot from the token and routes without any lookup. Heartbeats in Redis (every 5 s, 15 s TTL) tell the placement which slots are alive. All slots share Redis and PostgreSQL. Adding users does not add containers; it spreads more users over the slots that exist.
 
 
 ### Who decides the number
 
-- Install and update size it for the server: `min(max(cores - 2, 4), (RAM - 6.8 GB) / 1.5 GB)`, limited to 2..32. Two cores and about 6.8 GB stay for PostgreSQL, Redis, nginx, guacd and monitoring; one slot needs about one core and 1.5 GB. The 4 is the shipped count: a small server is never reduced below it by CPU alone (RAM still limits).
+- Install and update size it for the server: `min(max(cores - 2, 4), (RAM - 6.8 GB) / 1.5 GB)`, limited to 2..32. Two cores and about 6.8 GB stay for PostgreSQL, Redis, nginx and monitoring; one slot needs about one core and 1.5 GB. The 4 is the shipped count: a small server is never reduced below it by CPU alone (RAM still limits).
 - Policy in `docker/.env`: `SLOTS=auto` (default), `SLOTS=8` (pin a number) or `SLOTS=keep` (do not touch the shipped files).
 - An update always applies the policy again; without that an update would put back the shipped 4. The line "backend slots: A -> B" is printed in the update output.
 - After adding cores or RAM to a running server: `./manage.sh slots sync --apply` (slots that go away are drained first). `./manage.sh slots status` shows the count, the recommendation and the policy.
@@ -103,8 +103,8 @@ Each `appbase-backend-N` container is one "slot": one copy of the application wi
 
 | Direction | Detail |
 |---|---|
-| Inbound | Port 443 (and 80, which only redirects to 443) from your users. Nothing else is published: PostgreSQL, Redis, guacd and the exporters are reachable only on the internal Docker network. |
-| Outbound | Only what your products use: for example the servers reached through Remote Access and the Infrastructure Center (SSH 22, RDP 3389, VNC 5900 by default). The platform itself needs no outbound access. |
+| Inbound | Port 443 (and 80, which only redirects to 443) from your users. Nothing else is published: PostgreSQL, Redis and the exporters are reachable only on the internal Docker network. |
+| Outbound | Only what your products use. The platform itself needs no outbound access. |
 | Browsers | A current Chrome, Edge or Firefox. Import `docker/certs/ca.crt` into the browsers to remove the certificate warning, or install the company certificate (chapter on certificates). |
 
 > **Note.** Not verified: minimum CPU/RAM/disk figures were never benchmarked on production hardware; size them from your own load test. Exact minimum Docker/Compose versions are not pinned by the repository.
@@ -172,12 +172,12 @@ If Docker was installed in this run and your user is not yet in the `docker` gro
 - Import `docker/certs/ca.crt` into the browsers of your users (or install the company certificate) so that no certificate warning appears.
 - Copy the secrets archive off the server, and write down `BACKUP_PASSPHRASE` and `ENCRYPTION_KEY` somewhere other than this server (see the Backup and DR guide).
 
-> **Note.** Multi-factor sign-in: after the install, decide whether to require it (Administration › Users › "Multi-factor sign-in required for", or `MFA_REQUIRED` in Configuration › System). Set it up for your own admin account first. The database columns are part of the baseline schema (`backend/schema.sql`).
+> **Note.** Multi-factor sign-in: after the install, decide whether to require it (Administration › Users › "Multi-factor sign-in required for", or "Two-step sign-in required for" in Configuration › Settings). Set it up for your own admin account first. The database columns are part of the baseline schema (`backend/schema.sql`).
 
 
 ### Seeding a new server with your current data
 
-Build with `--with-data` and install with `--seed`. Only the database dump and the `ENCRYPTION_KEY` travel; passwords and tokens are still generated fresh. Users log in with their existing passwords and stored credentials (for example Remote Access server passwords) work immediately. The package then holds secrets: it is written with mode 600, so treat it like a password file and delete it after the install.
+Build with `--with-data` and install with `--seed`. Only the database dump and the `ENCRYPTION_KEY` travel; passwords and tokens are still generated fresh. Users log in with their existing passwords and their two-step sign-in keeps working. The package then holds secrets: it is written with mode 600, so treat it like a password file and delete it after the install.
 
 
 ### Docker already present: the shorter route
@@ -230,7 +230,7 @@ docker exec appbase-postgres pg_dump -U postgres -d app_db -Fc > ~/app_db_before
 
 ```bash
 ./export-for-offline.sh                    # normal update: the application images + release files (small)
-./export-for-offline.sh --full-images      # when postgres, redis, nginx, guacd, grafana … versions changed
+./export-for-offline.sh --full-images      # when postgres, redis, nginx, grafana … versions changed
 ./export-for-offline.sh --version 2026.12-1    # optional: your own release name instead of date-time
 ```
 
@@ -257,10 +257,10 @@ No options are needed: the deployment is found from the running containers. The 
 | 5 | Creates server files only where missing (`docker/.env`, secrets, certificate); starts PostgreSQL and Redis | Existing secrets are never overwritten |
 | 6 | Takes a verified database backup (`backups/pre-<version>_*.dump`) | Stops before migrations |
 | 7 | Applies pending database migrations with the new image (forward only, each in a transaction) | Stops; running services are untouched |
-| 8 | Points `APP_VERSION` at the new release, recreates only what changed, waits until the application's containers are healthy (240 s, `APP_HEALTH_TIMEOUT`; services still starting then get 180 s more, `APP_HEALTH_GRACE`), printing what it still waits for. The desktop gateway guacd is optional (`APP_OPTIONAL_SERVICES`): if it is not up yet the update still succeeds, with a warning | Offers a rollback only when a service failed |
+| 8 | Points `APP_VERSION` at the new release, recreates only what changed, waits until the application's containers are healthy (240 s, `APP_HEALTH_TIMEOUT`; services still starting then get 180 s more, `APP_HEALTH_GRACE`), printing what it still waits for. Services listed in `APP_OPTIONAL_SERVICES` (none by default) are optional: if one is not up yet the update still succeeds, with a warning | Offers a rollback only when a service failed |
 | 9 | Prunes old application images (keeps 3 versions; volumes are never pruned) | Harmless |
 
-> **Note.** Plan the update for a quiet moment. The backends restart together: open WebSockets, remote terminals and desktops are cut and users reconnect.
+> **Note.** Plan the update for a quiet moment. The backends restart together: open WebSockets are cut and reconnect by themselves.
 
 
 ### Situations that need a decision
@@ -314,15 +314,14 @@ Migrations only move forward, so after a rollback the old code must work with th
 | Backends exit: "DATABASE_URL has no real password" | `POSTGRES_PASSWORD` is missing from `docker/.env`. Restore it from your secrets backup (`docker/secretsctl.sh restore`); `docker/bootstrap-secrets.sh` creates one only on a brand-new server. |
 | Backends exit: "Refusing to start with an insecure configuration" | `ENCRYPTION_KEY` missing. Run `./manage.sh secrets-check`, then `docker/secretsctl.sh render`. |
 | Build fails with `CERTIFICATE_VERIFY_FAILED` (online machine behind a TLS-inspecting proxy) | Put `PIP_EXTRA_ARGS="--trusted-host pypi.org --trusted-host files.pythonhosted.org"` in `docker/.env` on the build machine, or run `docker/net-doctor.sh`. Better: place the proxy CA in `docker/ca/`. |
-| Infrastructure says "SSH support is not installed on this backend" | The image was built from an older requirements file. Rebuild the bundle (it installs `asyncssh` from `backend/requirements.lock`) and update; "This server" works without it. |
 | Locked out of the admin login | `./manage.sh reset-admin` (type RESET); it touches only the admin account. `./manage.sh login-check <user>` explains why a login fails. |
 
 
-### Infrastructure secrets (status only, by design)
+### Secrets of the stack (status only, by design)
 
-- Configuration › Infrastructure secrets shows, for each secret (database password, Redis password, `ENCRYPTION_KEY`, backup passphrase, Grafana admin password), who uses it, where the backend reads it from, its length, a short fingerprint and a status: ok, WEAK (shorter than 16 characters, a known default or a common password) or "n/a here" when the backend cannot see it.
+- Configuration › Secrets shows, for each secret (database password, Redis password, `ENCRYPTION_KEY`, backup passphrase, Grafana admin password), who uses it, where the backend reads it from, its length, a short fingerprint and a status: ok, WEAK (shorter than 16 characters, a known default or a common password) or "n/a here" when the backend cannot see it.
 - They cannot be edited in the web page on purpose: the application needs them before it can reach its own database, and a page that could rewrite its own database and Redis passwords would also need control over the other containers. They are changed on the server.
-- Changing them: `docker/secretsctl.sh list` (length and fingerprint), `docker/secretsctl.sh check` (missing, default, weak or unreadable), `docker/secretsctl.sh rotate redis_password|grafana_admin_password` (writes a new value to `docker/.env`, renders `docker/secrets/` and recreates only the containers that use it), `docker/rotate-db-password.sh` for the database password. `ENCRYPTION_KEY` is never rotated by these scripts: changing it would make stored credentials unreadable.
+- Changing them: `docker/secretsctl.sh list` (length and fingerprint), `docker/secretsctl.sh check` (missing, default, weak or unreadable), `docker/secretsctl.sh rotate redis_password|grafana_admin_password` (writes a new value to `docker/.env`, renders `docker/secrets/` and recreates only the containers that use it), `docker/rotate-db-password.sh` for the database password. `ENCRYPTION_KEY` is never rotated by these scripts: changing it would make what it encrypted (two-step sign-in secrets, secret settings) unreadable.
 
 ## Installation problems, certificates and optional services
 
@@ -353,11 +352,6 @@ Migrations only move forward, so after a rollback the old code must work with th
 Add `logs` to COMPOSE_PROFILES in docker/.env (for example `COMPOSE_PROFILES=monitoring,logs`) and run `./manage.sh up`: Loki keeps 14 days of the logs of every container, Promtail collects them through the read-only Docker proxy, and Grafana gets a Loki data source and the "logs" dashboard (search, level filter, per-service rate). Nothing else changes when the profile is off.
 
 
-### Remote Access gateway (guacd)
-
-Windows (RDP) and VNC desktops go through guacd (image guacamole/guacd:1.6.0), started with the rest of the stack on the internal network; its port 4822 is not published. Terminals and files (SSH/SFTP) do not need it. Include the image in the offline bundle (`./export-for-offline.sh --full-images`, or check `images.required`). The server must reach the target machines: SSH (22), RDP (3389) or VNC (5900) as configured per server. Uploads through the browser are limited to 2 GB per file by nginx and the backend. The Remote Access tab says when guacd is not answering; `./manage.sh logs guacd` shows why.
-
-
 ### Optional services: PostgreSQL hot standby
 
 `./manage.sh replica-enable` starts a read-only copy of the database (compose profile `replica`, same postgres image, nothing new to ship) that follows every commit within seconds; it stays on across updates and reboots. Details and failover are in the Backup and Disaster Recovery guide.
@@ -382,11 +376,10 @@ Configuration is layered; each layer has one owner.
 | Layer | Holds | Where | Changed by |
 |---|---|---|---|
 | 1 Release | image version, compose profiles, slot policy | docker/.env | operator on the host |
-| 2 Infrastructure secrets | Postgres/Redis passwords, ENCRYPTION_KEY, tokens, Grafana admin, backup passphrase | docker/.env (mode 600) → docker/secrets/* (Docker secrets) | secretsctl.sh, rotate-db-password.sh |
+| 2 Secrets of the stack | Postgres/Redis passwords, ENCRYPTION_KEY, tokens, Grafana admin, backup passphrase | docker/.env (mode 600) → docker/secrets/* (Docker secrets) | secretsctl.sh, rotate-db-password.sh |
 | 3 Sizing | memory/CPU limits per container | managed block in docker/.env | resourcectl.sh apply |
 | 4 Build / network | proxy CA, package mirror | docker/ca/*.crt, PIP_INDEX_URL | operator, build host only |
-| 5 Application settings | captcha, MFA policy, session rules, polling, retention | PostgreSQL table app_config (secrets Fernet-encrypted) | web UI → Configuration → System |
-| 6 Stored credentials | Remote Access and Infrastructure server logins | PostgreSQL, Fernet-encrypted | administrators, in the web UI |
+| 5 Application settings | MFA policy, captcha, storage limits, backups, audit retention | PostgreSQL table app_config (secrets Fernet-encrypted) | web UI → Configuration → Settings |
 
 
 ### Selected environment variables

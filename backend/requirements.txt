@@ -28,8 +28,6 @@ numpy==1.26.4            # the image captcha (captcha_image.py)
 bcrypt==4.0.1
 passlib==1.7.4
 cryptography==50.0.2
-# Infrastructure Center: agentless SSH collection (imported only when an SSH server is added)
-asyncssh==2.24.0
 python-dotenv==1.2.4
 pydantic==2.13.5
 pydantic-settings==2.15.0

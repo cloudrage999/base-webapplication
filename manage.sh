@@ -74,7 +74,7 @@ wait_healthy() {  # wait_healthy <seconds>
             st="$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "$id")"
             case "$st" in
                 healthy|running) ;;
-                exited)   # a ONE-SHOT job (e.g. guacd-init) ends 'exited'; that is success only with exit code 0
+                exited)   # a ONE-SHOT job (a container that runs once) ends 'exited'; that is success only with exit code 0
                     [ "$(docker inspect --format '{{.State.ExitCode}}' "$id")" = 0 ] || bad="$bad $svc(exited-failed)" ;;
                 *) bad="$bad $svc($st)";;
             esac

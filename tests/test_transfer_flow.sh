@@ -14,7 +14,7 @@ ok "first-install bundle carries third-party images" "[ \$(tar tzf $F/offline-bu
 ( cd "$F" && ./INSTALL.sh --dir "$T/srv" --host 10.0.0.5 --yes --apply-resources ) > "$T/i.txt" 2>&1; rc=$?
 [ $rc = 0 ] || tail -15 "$T/i.txt"
 ok "INSTALL.sh installs end to end (docker present, preflight ok)" "[ $rc = 0 ] && [ -f $T/srv/.deployed-version ]"
-ok "importer options passed through (--apply-resources)" "grep -q '^# BEGIN resourcectl' $T/srv/docker/.env && grep -q '^GUACD_MEM=' $T/srv/docker/.env"
+ok "importer options passed through (--apply-resources)" "grep -q '^# BEGIN resourcectl' $T/srv/docker/.env && grep -q '^BACKEND_MEM=' $T/srv/docker/.env"
 cp "$F/offline-bundle_tp1.tar.gz" "$T/x.tgz"; echo corrupt >> "$F/README.txt"
 ( cd "$F" && ./INSTALL.sh --dir "$T/srv2" --yes ) > "$T/i2.txt" 2>&1; rc=$?
 ok "a damaged package is refused before anything happens" "[ $rc != 0 ] && grep -q 'checksum mismatch' $T/i2.txt && [ ! -d $T/srv2/docker ]"

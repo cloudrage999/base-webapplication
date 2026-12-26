@@ -176,7 +176,7 @@ function DeleteDialog({ m, canAll, onMe, onAll, onClose }: { m: Msg; canAll: boo
   )
 }
 
-/** placement 'header': the button sits in the page header (Remote Access), so it never covers a remote screen. */
+/** placement 'header': the button sits in the page header, so it never covers a full-height view that needs the bottom corner. */
 export function ChatBubble({ userId, variant = 'bubble', placement = 'corner' }: { userId?: number; variant?: 'bubble' | 'full'; placement?: 'corner' | 'header' }) {
   const full = variant === 'full'
   const storeOpen = useTeamUi((s) => s.chatOpen)

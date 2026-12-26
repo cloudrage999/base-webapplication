@@ -1,5 +1,5 @@
-"""What people do in the platform's tabs, in the real browser, on the test stack (testkit/stack.sh up: simulated servers,
-desktop gateway stand-in). A product adds its own flows in its own suites.
+"""What people do in the platform's tabs, in the real browser, on the test stack (testkit/stack.sh up). A product adds its
+own flows in its own suites.
     python3 testkit/e2e/flows.py            exit 1 when a flow fails; screenshots in /tmp/e2e/flows
 """
 import os, re, sys, time, traceback
@@ -73,12 +73,38 @@ def logs_filter_and_export(s, ctx):
 
 
 @flow
-def configuration_view(s, ctx):
-    pg = s.page; tab(pg, 'configuration', 2500)
+def configuration_settings(s, ctx):
+    """Configuration > Settings: plain words in groups; change a number through its dialog, refuse a bad one, put the
+    default back; Secrets lists the stack's passwords by name, never their values."""
+    pg = s.page; api = ctx['api']; tab(pg, 'configuration', 2500)
     pg.click('#cfg-tab-system'); pg.wait_for_timeout(1500)
+    groups = pg.eval_on_selector_all('[data-setting-group]', 'els => els.map(e => e.dataset.settingGroup)')
+    assert groups[:4] == ['Sign-in', 'Team Workspace storage', 'Backups', 'Audit log'], groups
+    assert 'REDIS_URL' not in pg.inner_text('main'), 'an install setting is editable on the page'
+    row = pg.locator('[data-setting="BACKUP_INTERVAL_HOURS"]')
+    assert 'Time between automatic backups' in row.inner_text() and '6 hours' in row.inner_text(), row.inner_text()
+    row.get_by_role('button', name='Change Time between automatic backups').click(); pg.wait_for_timeout(600)
+    box = pg.get_by_role('dialog').locator('input[type=number]')
+    box.fill('0'); pg.wait_for_timeout(200)
+    assert pg.get_by_role('dialog').get_by_role('button', name='Save', exact=True).is_disabled(), 'a value out of range can be saved'
+    box.fill('12'); pg.get_by_role('dialog').get_by_role('button', name='Save', exact=True).click(); pg.wait_for_timeout(1500)
+    cfg = {r['key']: r for r in api.call('GET', '/api/admin/config')['config']}
+    assert cfg['BACKUP_INTERVAL_HOURS']['value'] == '12', cfg['BACKUP_INTERVAL_HOURS']
+    assert '12 hours' in row.inner_text() and 'changed' in row.inner_text(), row.inner_text()
+    row.get_by_role('button', name='Change Time between automatic backups').click(); pg.wait_for_timeout(600)
+    pg.get_by_role('dialog').get_by_role('button', name='Use the default').click()
+    pg.get_by_role('dialog').get_by_role('button', name='Save', exact=True).click(); pg.wait_for_timeout(1500)
+    cfg = {r['key']: r for r in api.call('GET', '/api/admin/config')['config']}
+    assert cfg['BACKUP_INTERVAL_HOURS']['value'] == '6', cfg['BACKUP_INTERVAL_HOURS']
+    mfa = pg.locator('[data-setting="MFA_REQUIRED"]')
+    mfa.get_by_role('button', name='Change Two-step sign-in required for').click(); pg.wait_for_timeout(600)
+    radios = pg.get_by_role('dialog').get_by_role('radio')
+    assert radios.count() == 3 and pg.get_by_role('dialog').get_by_role('radio', name='Nobody (optional for everyone)').get_attribute('aria-checked') == 'true'
+    pg.get_by_role('dialog').get_by_role('button', name='Cancel').click(); pg.wait_for_timeout(500)
+    pg.click('#cfg-tab-secrets'); pg.wait_for_timeout(1500)
     body = pg.inner_text('main')
-    assert 'BACKUP_RETENTION_DAYS' in body or 'Backup' in body, 'the system settings are not listed'
-    return 'system settings shown'
+    assert 'Database password' in body and 'Encryption key' in body, 'the secrets are not listed by name'
+    return 'groups shown; 6 -> 12 -> default 6 hours saved through the dialog; 0 refused; secrets listed'
 
 
 @flow
@@ -105,7 +131,7 @@ def main():
     ctx = {'api': api}
     with Session() as s:
         s.login()
-        for f in (team_chat, logs_filter_and_export, configuration_view, monitoring_live, admin_users):
+        for f in (team_chat, logs_filter_and_export, configuration_settings, monitoring_live, admin_users):
             f(s, ctx)
     bad = [r for r in results if not r[1]]
     print(f'\n{len(results) - len(bad)} of {len(results)} flows passed')

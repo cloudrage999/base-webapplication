@@ -256,7 +256,7 @@ done < "$OUT_DIR/.tmp/app-images"
 # Prove every backend image can import what the app and the migration script need BEFORE it goes into a bundle.
 while read -r img; do
     case "$img" in appbase-backend:*)
-        if docker run --rm --entrypoint python "$img" -c "import asyncpg, fastapi, uvicorn, redis, sqlalchemy, cryptography, numpy, orjson, httpx, passlib, bcrypt, asyncssh, pydantic, pydantic_settings, prometheus_client, multipart" 2>"$OUT_DIR/.tmp/smoke.err"; then
+        if docker run --rm --entrypoint python "$img" -c "import asyncpg, fastapi, uvicorn, redis, sqlalchemy, cryptography, numpy, orjson, httpx, passlib, bcrypt, pydantic, pydantic_settings, prometheus_client, multipart" 2>"$OUT_DIR/.tmp/smoke.err"; then
             note "smoke test ok: $img can import its Python dependencies"
         else
             cat "$OUT_DIR/.tmp/smoke.err" >&2
@@ -267,7 +267,7 @@ done < "$OUT_DIR/.tmp/app-images"
 
 echo "==> [3/7] Saving images"
 if [ "$FULL_IMAGES" = 1 ]; then cp "$OUT_DIR/images.required" "$OUT_DIR/.tmp/to-save"
-else cp "$OUT_DIR/.tmp/app-images" "$OUT_DIR/.tmp/to-save"; note "update bundle: application images only (--full-images adds postgres/redis/nginx/guacd/monitoring/...)"; fi
+else cp "$OUT_DIR/.tmp/app-images" "$OUT_DIR/.tmp/to-save"; note "update bundle: application images only (--full-images adds postgres/redis/nginx/monitoring/...)"; fi
 while read -r img; do
     [ -z "$img" ] && continue
     if ! docker image inspect "$img" >/dev/null 2>&1; then note "$img not present locally -- pulling"; docker pull "$img"; fi

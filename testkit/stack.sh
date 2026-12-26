@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# The simulated test stack: everything the application talks to, on one machine, without Docker.
+# The local test stack: everything the application talks to, on one machine, without Docker.
 #   PostgreSQL (existing local server; the database is created and loaded from backend/schema.sql when missing)
-#   Redis 6379 (app) + 6391 (backend tests) · fakeguacd (desktop gateway, 4822) · backend (REMOTE_SIM=1, port API_PORT)
+#   Redis 6379 (app) + 6391 (backend tests) · backend (port API_PORT)
 #   Vite dev server (port UI_PORT) · test users (seed_users.py). Ports, database and Redis numbers: see env.sh
 # Usage: testkit/stack.sh up | down | status | restart-backend | logs
 set -u
@@ -40,7 +40,6 @@ up() {
     start_pg || exit 1
     ensure_db || exit 1
     start_redis
-    pgrep -f "[f]akeguacd.py" >/dev/null || launch "$KIT" "$LOG/fakeguacd.log" python3 "$KIT/sim/fakeguacd.py"
     if [ "$(health)" = 200 ] && ! healthy; then           # started while PostgreSQL or Redis was down: it would stay degraded
         echo "backend is degraded: restarting it"; pkill -f "uvicorn main:app --host 127.0.0.1 --port $API_PORT"; sleep 1
     fi
@@ -52,13 +51,12 @@ up() {
 }
 down() {
     pkill -f "uvicorn main:app --host 127.0.0.1 --port $API_PORT"; pkill -f "[v]ite --host 127.0.0.1 --port $UI_PORT"
-    [ -n "${KEEP_GUACD:-}" ] || pkill -f "[f]akeguacd.py"
     echo "stopped (PostgreSQL and Redis left running)"
 }
 status() {
-    printf 'postgres:%s redis:%s fakeguacd:%s backend(%s):%s vite(%s):%s\n' \
+    printf 'postgres:%s redis:%s backend(%s):%s vite(%s):%s\n' \
         "$(pg_up && echo ok || echo DOWN)" "$(redis-cli -p 6379 ping 2>/dev/null || echo DOWN)" \
-        "$(pgrep -f '[f]akeguacd.py' >/dev/null && echo ok || echo DOWN)" "$API_PORT" "$(health)" "$UI_PORT" "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$UI_PORT/static/")"
+        "$API_PORT" "$(health)" "$UI_PORT" "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$UI_PORT/static/")"
 }
 case "${1:-status}" in
     up) up ;; down) down ;; status) status ;;

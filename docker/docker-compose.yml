@@ -216,47 +216,6 @@ services:
       timeout: 3s
       retries: 5
 
-  # Prepares the remote-desktop gateway's data volume (transfer drives, recordings) for the guacd user.
-  guacd-init:
-    <<: *hardened
-    image: ${INIT_IMAGE:-alpine:3.20}
-    container_name: appbase-guacd-init
-    logging: *default-logging
-    user: "0:0"
-    command: ["sh", "-c", "mkdir -p /guacd/drive /guacd/recordings; chown -R 1000:1000 /guacd 2>/dev/null || true; chmod 770 /guacd; echo guacd data ready"]
-    cap_drop: [ALL]
-    cap_add: [CHOWN, FOWNER, DAC_OVERRIDE]
-    read_only: true
-    volumes:
-      - guacd-data:/guacd
-    restart: "no"
-
-  # Remote desktop gateway for the Remote Access tab (Apache Guacamole's guacd): RDP to Windows, VNC. The backend talks to it on
-  # the internal port 4822 (never published) and sets every connection parameter itself; browsers never reach it directly.
-  # /var/lib/guacd holds the per-user transfer drive (the product's drive inside a Windows session) and optional recordings.
-  guacd:
-    <<: *hardened
-    image: ${GUACD_IMAGE:-guacamole/guacd:1.6.0}
-    container_name: appbase-guacd
-    logging: *default-logging
-    cap_drop: [ALL]
-    read_only: true
-    tmpfs:
-      - /tmp:size=64m,mode=1777
-    volumes:
-      - guacd-data:/var/lib/guacd
-    networks:
-      - appbase-network
-    depends_on:
-      guacd-init:
-        condition: service_completed_successfully
-    restart: unless-stopped
-    mem_limit: ${GUACD_MEM:-1g}
-    cpus: ${GUACD_CPUS:-2.0}
-    pids_limit: 512
-    # no healthcheck on purpose: the image has no probe tool we can rely on across releases; the Remote Access tab
-    # reports "gateway not reachable" itself, and an unhealthy flag would make the self-healing service restart it in a loop
-
   backend_1: &backend-common
     <<: *hardened
     image: appbase-backend:${APP_VERSION:-latest}
@@ -295,12 +254,9 @@ services:
       # 4 backends x (5+5) = 40 <= max_connections (100).
       DB_POOL_SIZE: "${DB_POOL_SIZE:-5}"
       DB_MAX_OVERFLOW: "5"
-      GUACD_ADDR: "guacd:4822"
       PLACEMENT_SLOTS: "1,2,3,4"
       BACKEND_SLOT: "1"
     depends_on:
-      guacd-init:
-        condition: service_completed_successfully
       postgres:
         condition: service_healthy
       redis:
@@ -798,7 +754,6 @@ secrets:                          # rendered from docker/.env by ./secretsctl.sh
 
 volumes:
   audit-spool:
-  guacd-data:
   postgres-data:
     # explicit name == what compose generated (project 'appbase'), so existing data stays attached. `./manage.sh pitr-restore` restores into a
     # NEW volume and points POSTGRES_VOLUME at it, so the old database stays untouched until you remove it (rollback = change it back).
