@@ -1,7 +1,9 @@
 # Database migrations
 
 Put one `.sql` file per schema change here, named `NNNN_what_it_does.sql`
-(`0001_add_user_theme.sql`, `0002_...`). `migrate.py` applies the ones a
+(`0001_add_user_theme.sql`, `0002_...`). Numbers 0001-0499 belong to the App Base
+platform; a product numbers its own migrations from 0500 up, so platform
+migrations can be added to every product without a clash. `migrate.py` applies the ones a
 database has not seen yet, in order, each in its own transaction; the deploy
 script runs it automatically after taking a backup and before switching the
 backends to the new version.

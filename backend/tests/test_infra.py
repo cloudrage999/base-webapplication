@@ -284,7 +284,11 @@ def test_guac_params_come_from_the_server_record(monkeypatch):
     srv = {"id": 3, "host": "10.1.1.5", "rdp_port": 3390, "username": "CORP\\bob", "secret": "x", "rdp_domain": "CORP", "rdp_security": "nla", "rdp_ignore_cert": False}
     p = RM.guac_params(srv, "rdp", {"width": 1280, "height": 720, "dpi": 96, "user_id": 7}, record=False)
     assert p["hostname"] == "10.1.1.5" and p["port"] == "3390" and p["password"] == "pw-x" and p["security"] == "nla" and p["ignore-cert"] == "false"
-    assert p["drive-path"].endswith("user-7") and p["disable-download"] == "true" and "recording-path" not in p
+    assert p["disable-download"] == "true" and p["enable-printing"] == "false" and "recording-path" not in p
+    assert p["enable-drive"] == "false" and "drive-path" not in p, "no session drive without the desktop-files right"
+    assert p["disable-copy"] == "true" and p["disable-paste"] == "true", "no clipboard without the clipboard right"
+    p = RM.guac_params(srv, "rdp", {"width": 1280, "height": 720, "dpi": 96, "user_id": 7, "desktop_files": True, "clipboard": True}, record=False)
+    assert p["enable-drive"] == "true" and p["drive-path"].endswith("user-7") and "disable-copy" not in p and p["disable-download"] == "true"
 
 
 def test_guac_params_pin_to_the_vetted_address(monkeypatch):
@@ -335,7 +339,7 @@ def test_admin_is_not_offered_a_server_with_nothing_to_open():
     local = {"id": 1, "transport": "local", "protocols": ["ssh"]}
     assert asyncio.run(RM._grant(admin, local)) is None
     win = {"id": 2, "transport": "ssh", "protocols": ["rdp"]}
-    assert asyncio.run(RM._grant(admin, win)) == {"protocols": ["rdp"], "files": False, "expires_at": None}
+    assert asyncio.run(RM._grant(admin, win)) == {"protocols": ["rdp"], "files": False, "desktop_files": True, "clipboard": True, "expires_at": None}
 
 
 class _FakeRedis:
@@ -356,20 +360,32 @@ class _FakeWS:
     async def send_text(self, t): self.sent.append(t)
 
 
-def _guard_env(monkeypatch, allowed):
+def _guard_env(monkeypatch, allowed, settings=None, audit_to="db"):
     from infra import remote as RM, api as A
     from fastapi import HTTPException
+    import audit_log
     r = _FakeRedis()
     monkeypatch.setattr(A, "R", lambda: r)
     monkeypatch.setattr(A, "audit", lambda *a, **k: audits.append(a[1]))
+    st = {"allow_terminal": True, "revalidation_grace_s": 30, "audit_policy": "durable", **(settings or {})}
+
+    class St:
+        async def settings(self): return dict(st)
+    monkeypatch.setattr(A, "St", lambda: St())
+
+    async def write(uid, name, event, *a, **k):
+        audits.append(event)
+        return audit_to
+    monkeypatch.setattr(audit_log, "write_audit", write)
     monkeypatch.setattr(RM, "RECHECK_S", 0.05)
     monkeypatch.setattr(RM, "KILL_POLL_S", 0.02)
     audits = []
     async def req(user, sid, proto):
         v = allowed["v"]
         if v == "boom": raise RuntimeError("db hiccup")
+        if v == "nodns": raise A.err(502, "dns", "srv.corp cannot be resolved")
         if not v: raise HTTPException(403, "You do not have this kind of access to this server")
-        return ({}, {})
+        return (allowed.get("server", {}), {})
     monkeypatch.setattr(RM, "_require", req)
     return RM, r, audits
 

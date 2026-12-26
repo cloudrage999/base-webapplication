@@ -15,7 +15,9 @@ python -m pytest -q tests
 
 The suite covers the password policy, lockout and captcha, sessions (IP binding, several sessions, role change), multi-factor sign-in (RFC 6238 vectors, recovery codes, the full HTTP flow), remembered devices, tab access, admin user management, runtime settings validation, the audit edge, slot placement and failover, the WebSocket manager, Grafana access, the Team Workspace (groups, library, quotas, chat), the Infrastructure Center parsers and transport, and Remote Access grants, network limits and tickets.
 
-Unit tests that need a second Redis use the one on port 6391 (`stack.sh` starts it).
+`test_audit_durable.py` checks the hash chain (an edited, inserted or deleted row is found), the spool when the database is down and its replay, and correlation ids. `test_remote_security.py` checks that connections go to the vetted address (DNS rebinding, jump hosts, IPv4 and IPv6), that a failing access check closes a session after the grace period, the audit policy, and that files into a desktop and the clipboard need their own rights.
+
+Unit tests that need a second Redis use the one on port 6391 (`stack.sh` starts it); some use 6390 (`redis-server --port 6390 --save '' --daemonize yes`, or let `conftest.py` start one).
 
 ## Frontend
 

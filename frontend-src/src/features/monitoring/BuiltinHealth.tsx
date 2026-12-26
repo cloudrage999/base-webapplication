@@ -11,6 +11,8 @@ interface Health {
   websocket_connections?: number; loop_lag?: { p99_ms: number; max_ms: number }; instance?: string; uptime_s?: number; ws_send_queue?: number
 }
 
+interface AuditHealth { state: 'ok' | 'degraded' | 'failing'; spool_pending: number; db_writes: number; spooled: number; lost: number; last_error: string | null }
+
 type Level = 'ok' | 'warn' | 'bad' | 'off'
 const TONE: Record<Level, string> = {
   ok: 'border-emerald-300 bg-emerald-50 text-emerald-800 dark:bg-emerald-500/10 dark:text-emerald-300',
@@ -38,19 +40,24 @@ export function BuiltinHealth({ active = true }: { active?: boolean }) {
   const h = q.data
   const lag = h?.loop_lag?.p99_ms
   const push = h?.ws_send_queue ?? 0
+  const aq = useQuery({ queryKey: ['mon-audit-health'], enabled: active, refetchInterval: 15000, queryFn: () => apiFetch<AuditHealth>('/api/admin/audit/health') })
+  const a = aq.data
   return (
     <Card className="border-t-4 border-t-emerald-400">
       <CardHeader className="border-none pb-0">
         <SectionPill icon={HeartPulse} color="green" className="mb-0">Built-in health</SectionPill>
         <span className="ms-auto text-xs text-gray-400">from the backend's own checks · every 5 s</span>
       </CardHeader>
-      <CardContent className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-5">
+      <CardContent className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6">
         {q.isError && <p className="col-span-full text-sm text-danger">The backend did not answer: {(q.error as Error).message}</p>}
         <Cell label="PostgreSQL" level={lvl(h?.database)} value={h?.database ?? '…'} sub={ms(h?.database_latency_ms)} />
         <Cell label="Redis" level={lvl(h?.redis)} value={h?.redis ?? '…'} sub={ms(h?.redis_latency_ms)} />
         <Cell label="Event loop" level={lag == null ? 'off' : lag > 250 ? 'bad' : lag > 50 ? 'warn' : 'ok'} value={lag == null ? '–' : `${lag.toFixed(0)} ms lag p99`} sub={h ? `up ${upFor(h.uptime_s)}` : undefined} />
         <Cell label="Live connections" level={h ? 'ok' : 'off'} value={h ? String(h.websocket_connections ?? 0) : '…'} sub={h?.instance ? `on ${h.instance}` : undefined} />
         <Cell label="Browser push queue" level={!h ? 'off' : push > 1000 ? 'warn' : 'ok'} value={h ? push.toLocaleString() : '…'} sub="messages not yet pushed" />
+        <Cell label="Audit trail" level={!a ? 'off' : a.state === 'ok' ? 'ok' : a.state === 'degraded' ? 'warn' : 'bad'}
+          value={!a ? '…' : a.state === 'ok' ? 'recording' : a.state === 'degraded' ? `${a.spool_pending} waiting` : a.lost ? `${a.lost} lost` : 'spool unreadable'}
+          sub={!a ? undefined : a.state === 'ok' ? 'every event in the database' : a.last_error ? `database: ${a.last_error.slice(0, 60)}` : 'events kept on disk until the database answers'} />
       </CardContent>
     </Card>
   )

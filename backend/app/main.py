@@ -220,6 +220,7 @@ async def startup():
         logger.error("Core tables (audit_log / app_config / password_history) are missing or unreadable: %s", e)
 
     bg.supervised('audit_cleanup', _periodic_audit_log_cleanup)
+    bg.supervised('audit_spool', _audit_spool_replayer)
 
     # Placement heartbeat: publish this backend's load so sign-in can place new users on the least-loaded live backend.
     import placement as _placement
@@ -227,6 +228,21 @@ async def startup():
     if _slot and _auth_mod.ctl():
         app.state.placement_task = asyncio.create_task(_placement.heartbeat_loop(_auth_mod.ctl(), _slot, _placement_stats))
     logger.info("Backend started")
+
+
+async def _audit_spool_replayer():
+    """Moves audit events that were spooled while PostgreSQL did not answer into the database (audit_log.replay_spool)."""
+    while True:
+        try:
+            n = await audit_log.replay_spool()
+            if n:
+                logger.info("audit spool: %d event(s) moved into the database", n)
+        except Exception as e:  # noqa: BLE001 - tried again on the next round
+            logger.warning("audit spool replay failed: %s", e)
+        AUDIT_SPOOL_PENDING.set(max(0, audit_log.spool_pending()))
+        for where, key in (("db", "db_writes"), ("spool", "spooled"), ("replayed", "replayed"), ("lost", "lost")):
+            AUDIT_EVENTS.labels(where).set(audit_log.health[key])
+        await asyncio.sleep(10)
 
 
 async def _periodic_audit_log_cleanup():
@@ -331,10 +347,13 @@ async def health_details(current_user: dict = Depends(require_admin)):
 
 
 # ── Prometheus metrics: scraped on the Docker network (backend_N:8000/metrics); nginx does not route /metrics ────────
-from prometheus_client import CONTENT_TYPE_LATEST, REGISTRY, Counter, generate_latest  # noqa: E402
+from prometheus_client import CONTENT_TYPE_LATEST, REGISTRY, Counter, Gauge, generate_latest  # noqa: E402
 from prometheus_client.core import CounterMetricFamily, GaugeMetricFamily  # noqa: E402
 
 LOGIN_RESULTS = Counter("appbase_login_total", "Login attempts by outcome", ["outcome"])
+AUDIT_SPOOL_PENDING = Gauge("appbase_audit_spool_pending", "Audit events waiting in the spool because PostgreSQL did not answer")
+AUDIT_EVENTS = Gauge("appbase_audit_events", "Audit events written by this backend since it started, by where they went "
+                     "(db, spool, replayed from the spool, lost)", ["where"])
 
 
 class _AppCollector:

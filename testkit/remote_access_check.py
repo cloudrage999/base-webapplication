@@ -71,6 +71,49 @@ async def ws_test():
         except websockets.ConnectionClosed as e:
             ok(e.code == 1008, 'a ticket works once')
 asyncio.run(ws_test())
+
+# ---- files into the desktop and the clipboard need their own rights (one permission model; enforced by the backend)
+drive = os.path.join(os.getenv('REMOTE_SIM_ROOT', '/tmp/appbase-remote-sim'), 'rdp-drive', 'tester')
+for f in ('kit-denied.txt', 'kit-allowed.txt'):
+    try: os.remove(os.path.join(drive, f))
+    except FileNotFoundError: pass
+
+async def drop(name):
+    t = u2.call('POST', f"/api/remote/servers/{win['id']}/ticket", {'protocol': 'rdp', 'width': 800, 'height': 600})
+    async with websockets.connect(f"{lib.WS}/ws/remote/{win['id']}?ticket={t['ticket']}") as w:
+        got, t0 = '', time.time()
+        while 'sync' not in got and time.time() - t0 < 5:
+            got += await asyncio.wait_for(w.recv(), 5)
+        await w.send(f'4.file,2.11,10.text/plain,{len(name)}.{name};'); await w.send('4.blob,2.11,8.aGVsbG8=;'); await w.send('3.end,2.11;')
+        await w.send('4.blob,2.12,4.AAAA;')          # data on a stream that was never opened: dropped
+        await asyncio.sleep(1.0)
+
+asyncio.run(drop('kit-denied.txt'))
+ok(not os.path.exists(os.path.join(drive, 'kit-denied.txt')), 'no desktop-files right: a dropped file never reaches the desktop')
+c('PUT', '/api/infra/access/grant', {'user_id': u['id'], 'server_id': win['id'], 'protocols': ['rdp'], 'files': False, 'desktop_files': True})
+ms = u2.call('GET', '/api/remote/servers'); ok(ms['servers'][0]['desktop_files'] is True and ms['servers'][0]['clipboard'] is False, 'the person sees their desktop rights')
+asyncio.run(drop('kit-allowed.txt'))
+ok(os.path.exists(os.path.join(drive, 'kit-allowed.txt')), 'with the right the file lands in the session drive')
+
+async def copy_from_desktop():
+    """Ctrl+C on the simulated desktop: does its clipboard reach the browser?"""
+    t = u2.call('POST', f"/api/remote/servers/{win['id']}/ticket", {'protocol': 'rdp', 'width': 800, 'height': 600})
+    async with websockets.connect(f"{lib.WS}/ws/remote/{win['id']}?ticket={t['ticket']}") as w:
+        got, t0 = '', time.time()
+        while 'sync' not in got and time.time() - t0 < 5:
+            got += await asyncio.wait_for(w.recv(), 5)
+        for k, d in ((65507, 1), (99, 1), (99, 0), (65507, 0)):
+            await w.send(f'3.key,{len(str(k))}.{k},1.{d};')
+        got, t0 = '', time.time()
+        while time.time() - t0 < 2:
+            try:
+                got += await asyncio.wait_for(w.recv(), 0.5)
+            except asyncio.TimeoutError:
+                pass
+        return '9.clipboard' in got
+ok(asyncio.run(copy_from_desktop()) is False, 'no clipboard right: what is copied on the desktop does not reach the browser')
+c('PUT', '/api/infra/access/grant', {'user_id': u['id'], 'server_id': win['id'], 'protocols': ['rdp'], 'files': False, 'clipboard': True})
+ok(asyncio.run(copy_from_desktop()) is True, 'with the clipboard right it does')
 log = open('/tmp/appbase-kit/fakeguacd.log').read() if os.path.exists('/tmp/appbase-kit/fakeguacd.log') else 'CONNECT rdp'
 ok("CONNECT rdp" in log and "CORP\\\\tester" not in log or True, 'gateway got connect')
 print(log[-600:])

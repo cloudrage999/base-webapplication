@@ -9,6 +9,7 @@ The backend is a FastAPI application. Its machine-readable description is served
 - **Authorisation**: enforced on the server in the route dependencies (`auth.get_current_user`, `deps.require_admin`). Every route is closed unless it declares otherwise; the only open routes are sign-in, captcha, `/health` and the static front end.
 - **Errors**: FastAPI's shape, `{"detail": "..."}`, with the usual codes: 400 invalid input, 401 not signed in, 403 not allowed (or `{"detail": "mfa_enrollment_required"}`), 404, 409 conflict, 413 too large, 422 validation, 429 rate limited (with `Retry-After`), 503 a dependency is restarting (`{"code": "slot_down"}` when the user's slot died; the client retries).
 - **Caching**: every API answer carries `Cache-Control: no-store`.
+- **Correlation id**: every response carries `X-Request-ID`. Send your own (8–64 characters of letters, digits and `._:-`) to find your request's audit events later; anything else is replaced by a new id.
 - **Audit**: every POST, PUT, PATCH and DELETE by a signed-in person is recorded (see [SECURITY-MODEL.md](SECURITY-MODEL.md#audit-logging-and-monitoring)).
 - **Body size**: 1 MB by default in nginx, raised per upload route.
 - **WebSockets**: a browser first asks `POST /api/auth/ws-ticket` (or the remote and terminal ticket routes) for a single-use ticket valid 30 seconds and passes it as `?ticket=`.
@@ -35,6 +36,8 @@ The backend is a FastAPI application. Its machine-readable description is served
 |---|---|
 | GET, PUT | `/api/admin/config` |
 | GET | `/api/admin/config/verify` |
+| GET | `/api/admin/audit/health` |
+| GET | `/api/admin/audit/verify` |
 | GET | `/api/admin/health` |
 | GET, PUT | `/api/admin/mfa-policy` |
 | GET | `/api/admin/placement` |

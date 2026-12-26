@@ -305,6 +305,20 @@ function SettingsView({ data, servers, onEdit }: { data?: Settings; servers: Ser
             </label>
           ))}
           <label className="flex items-center gap-3 rounded-xl border border-border p-3">
+            <span className="flex flex-1 items-center gap-1"><span className="text-sm font-bold text-gray-900">When access cannot be checked</span><InfoTip text="Every open remote session is checked again while it runs. If the check cannot be made (the database, name resolution or Redis does not answer), the session is NOT treated as allowed: it is closed after this time. A removed grant always closes it at once." /></span>
+            <select value={data.revalidation_grace_s ?? 30} onChange={(e) => put({ revalidation_grace_s: Number(e.target.value) })} className="h-9 rounded-xl border border-border bg-surface px-2 text-sm" aria-label="When access cannot be checked">
+              {[0, 15, 30, 60, 120, 300].map((v) => <option key={v} value={v}>{v === 0 ? 'close at once' : `close after ${v < 60 ? `${v} s` : `${v / 60} min`}`}</option>)}
+            </select>
+          </label>
+          <label className="flex items-center gap-3 rounded-xl border border-border p-3">
+            <span className="flex flex-1 items-center gap-1"><span className="text-sm font-bold text-gray-900">Open a session only when</span><InfoTip text="Every remote session is written to the audit log before it starts. Recorded in the database: the strictest. Recorded somewhere: the database, or the local audit spool when the database does not answer (moved into the database later). Always: the session opens even if its opening could not be written down." /></span>
+            <select value={data.audit_policy ?? 'durable'} onChange={(e) => put({ audit_policy: e.target.value as Settings['audit_policy'] })} className="h-9 rounded-xl border border-border bg-surface px-2 text-sm" aria-label="Open a session only when">
+              <option value="strict">it is recorded in the database</option>
+              <option value="durable">it is recorded somewhere</option>
+              <option value="best_effort">always</option>
+            </select>
+          </label>
+          <label className="flex items-center gap-3 rounded-xl border border-border p-3">
             <span className="flex flex-1 items-center gap-1"><span className="text-sm font-bold text-gray-900">Keep minute history for</span><InfoTip text="Older than an hour: 1-minute averages." /></span>
             <select value={data.history_hours} onChange={(e) => put({ history_hours: Number(e.target.value) })} className="h-9 rounded-xl border border-border bg-surface px-2 text-sm">
               {[6, 24, 72, 168].map((h) => <option key={h} value={h}>{h < 48 ? `${h} hours` : `${h / 24} days`}</option>)}

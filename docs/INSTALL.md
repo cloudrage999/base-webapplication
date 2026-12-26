@@ -257,7 +257,7 @@ No options are needed: the deployment is found from the running containers. The 
 | 5 | Creates server files only where missing (`docker/.env`, secrets, certificate); starts PostgreSQL and Redis | Existing secrets are never overwritten |
 | 6 | Takes a verified database backup (`backups/pre-<version>_*.dump`) | Stops before migrations |
 | 7 | Applies pending database migrations with the new image (forward only, each in a transaction) | Stops; running services are untouched |
-| 8 | Points `APP_VERSION` at the new release, recreates only what changed, waits until the application's containers are healthy (240 s, `MS_HEALTH_TIMEOUT`; services still starting then get 180 s more, `MS_HEALTH_GRACE`), printing what it still waits for. The desktop gateway guacd is optional (`MS_OPTIONAL_SERVICES`): if it is not up yet the update still succeeds, with a warning | Offers a rollback only when a service failed |
+| 8 | Points `APP_VERSION` at the new release, recreates only what changed, waits until the application's containers are healthy (240 s, `APP_HEALTH_TIMEOUT`; services still starting then get 180 s more, `APP_HEALTH_GRACE`), printing what it still waits for. The desktop gateway guacd is optional (`APP_OPTIONAL_SERVICES`): if it is not up yet the update still succeeds, with a warning | Offers a rollback only when a service failed |
 | 9 | Prunes old application images (keeps 3 versions; volumes are never pruned) | Harmless |
 
 > **Note.** Plan the update for a quiet moment. The backends restart together: open WebSockets, remote terminals and desktops are cut and users reconnect.

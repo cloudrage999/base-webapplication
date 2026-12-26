@@ -62,6 +62,13 @@ class AuditLog(Base):
     detail = Column(Text, nullable=True)
     ip_address = Column(String(45), nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now(), index=True)
+    correlation_id = Column(String(64), nullable=True)   # the request that caused it (request_context)
+    category = Column(String(30), nullable=True)         # e.g. auth, admin, access, session, file
+    target = Column(String(200), nullable=True)          # what it was about (a server, a user, a file)
+    outcome = Column(String(20), nullable=True)          # success, denied, failed ...
+    session_id = Column(String(64), nullable=True)       # a remote session or similar long-lived activity
+    prev_hash = Column(String(64), nullable=True)        # hash chain (audit_log.row_hash): tamper evidence
+    row_hash = Column(String(64), nullable=True)
 
 
 class AppConfig(Base):

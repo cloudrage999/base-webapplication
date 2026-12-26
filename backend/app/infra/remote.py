@@ -48,18 +48,38 @@ PROTOCOLS = ("ssh", "rdp", "vnc")
 
 # ==================================================================================================================================
 # access decisions
+# The ONE place that says what a person may do on a server. Every path asks it: the ticket, the WebSocket connection, the
+# desktop gateway's parameters, what the browser may send to the gateway, and every file endpoint.
+#
+#   protocols      "ssh" terminal, "rdp" / "vnc" desktop
+#   files          the server's files over SFTP (browse, download, upload, rename, delete, copy between servers); SSH only
+#   desktop_files  files dropped onto a desktop, into the session drive (RDP)
+#   clipboard      copy and paste between the browser and a desktop
+#
+# Never offered, to anybody: downloading from a desktop, printing, audio input, SSH port forwarding, tunnels, agent and X11
+# forwarding. The gateway is told so explicitly (guac_params) and the SSH client never asks for them.
+NEVER = ("desktop download", "printing", "audio input", "port forwarding", "tunnels", "agent forwarding", "X11 forwarding")
+
+
+def _caps(protocols: List[str], files: bool, desktop_files: bool, clipboard: bool, offered: List[str], expires_at=None) -> Optional[Dict[str, Any]]:
+    protos = [p for p in protocols if p in offered]
+    desk = any(p in ("rdp", "vnc") for p in protos)
+    caps = {"protocols": protos, "files": bool(files) and "ssh" in offered, "desktop_files": bool(desktop_files) and "rdp" in protos,
+            "clipboard": bool(clipboard) and desk, "expires_at": expires_at}
+    return caps if protos or caps["files"] else None
+
+
 async def _grant(user: Dict[str, Any], server: Dict[str, Any]) -> Optional[Dict[str, Any]]:
-    """What this user may do on this server: {"protocols": [...], "files": bool} or None. Administrators may do everything
-    the server offers."""
+    """What this user may do on this server (see the table above), or None. Administrators may do everything the server
+    offers."""
     offered = [p for p in (server.get("protocols") or ["ssh"]) if p in PROTOCOLS and (p != "ssh" or server.get("transport") == "ssh")]
     if user.get("role") == "admin":       # nothing to open (e.g. the local "This server", monitoring only): not listed
-        return {"protocols": offered, "files": "ssh" in offered, "expires_at": None} if offered else None
+        return _caps(offered, True, True, True, offered) if offered else None
     g = await A.St().one("SELECT * FROM infra_grants WHERE user_id = :u AND server_id = :s AND (expires_at IS NULL OR expires_at > now())",
                          u=user["user_id"], s=server["id"])
     if not g:
         return None
-    protos = [p for p in (g.get("protocols") or []) if p in offered]
-    return {"protocols": protos, "files": bool(g.get("files")) and "ssh" in offered, "expires_at": g.get("expires_at")} if protos or g.get("files") else None
+    return _caps(g.get("protocols") or [], g.get("files"), g.get("desktop_files"), g.get("clipboard"), offered, g.get("expires_at"))
 
 
 def _nets(values) -> List[ipaddress._BaseNetwork]:
@@ -72,28 +92,37 @@ def _nets(values) -> List[ipaddress._BaseNetwork]:
     return out
 
 
-async def _network_check(user: Dict[str, Any], server: Dict[str, Any], port: int, global_only: bool = False) -> Optional[str]:
-    """Every address the server name resolves to must be inside the allowed networks (global, and the user's own list).
-    Returns the vetted address when a limit applies (callers pin the connection to it, so a later DNS answer cannot redirect it)."""
+async def _resolve(host: str, port: int) -> List[Any]:
+    """Every address the name resolves to (an IP literal resolves to itself)."""
+    try:
+        infos = await asyncio.wait_for(asyncio.get_running_loop().getaddrinfo(host, port, type=socket.SOCK_STREAM), 5)
+    except Exception:
+        raise A.err(502, "dns", f"{host} cannot be resolved")
+    addrs = {ipaddress.ip_address(i[4][0].split("%")[0]) for i in infos}
+    if not addrs:
+        raise A.err(502, "dns", f"{host} cannot be resolved")
+    return sorted(addrs, key=lambda x: (x.version, int(x)))      # IPv4 first, then IPv6; stable
+
+
+async def _network_check(user: Dict[str, Any], server: Dict[str, Any], port: int, global_only: bool = False) -> str:
+    """Resolves the server name ONCE and returns the address every connection of this session must use.
+
+    Every address the name resolves to must be inside the allowed networks (global, and the user's own list), so a name
+    with one allowed and one forbidden answer is refused as a whole. Callers connect to the returned address, never to the
+    name again: a DNS answer that changes between this check and the connection (DNS rebinding) cannot redirect it."""
     settings = await A.St().settings()
     glob = _nets(settings.get("allowed_networks"))
     mine: List[Any] = []
     if user.get("role") != "admin" and not global_only:
         pol = await A.St().one("SELECT networks FROM infra_user_policy WHERE user_id = :u", u=user["user_id"])
         mine = _nets((pol or {}).get("networks"))
-    if not glob and not mine:
-        return None
-    try:
-        infos = await asyncio.wait_for(asyncio.get_running_loop().getaddrinfo(server["host"], port, type=socket.SOCK_STREAM), 5)
-    except Exception:
-        raise A.err(502, "dns", f"{server['host']} cannot be resolved")
-    addrs = {ipaddress.ip_address(i[4][0].split("%")[0]) for i in infos}
+    addrs = await _resolve(server["host"], port)
     for a in addrs:
         if glob and not any(a in n for n in glob):
             raise A.err(403, "network_blocked", f"{server['name']} ({a}) is outside the networks remote sessions may reach")
         if mine and not any(a in n for n in mine):
             raise A.err(403, "network_blocked", f"{server['name']} ({a}) is outside the networks allowed for your account")
-    return str(sorted(addrs, key=lambda x: (x.version, int(x)))[0])
+    return str(addrs[0])
 
 
 async def _require(user: Dict[str, Any], sid: int, protocol: str) -> Tuple[Dict[str, Any], Dict[str, Any]]:
@@ -107,20 +136,22 @@ async def _require(user: Dict[str, Any], sid: int, protocol: str) -> Tuple[Dict[
     if not g or (protocol == "files" and not g["files"]) or (protocol != "files" and protocol not in g["protocols"]):
         raise A.err(403, "not_granted", "You do not have this kind of access to this server")
     port = {"ssh": server["port"], "files": server["port"], "rdp": server.get("rdp_port") or 3389, "vnc": server.get("vnc_port") or 5900}[protocol]
-    addr = await _network_check(user, server, int(port))
-    if server.get("jump_id"):          # the gateway connects to the jump host itself: it must be inside the global networks too
+    server = dict(server)
+    if server.get("transport") != "local" or protocol in ("rdp", "vnc"):
+        server["_addr"] = await _network_check(user, server, int(port))
+    if server.get("jump_id") and protocol in ("ssh", "files"):
+        # the gateway connects to the jump host itself: it must be inside the global networks too, and is pinned the same way
         jump = await A.St().server(server["jump_id"])
-        if jump:
-            await _network_check(user, jump, int(jump.get("port") or 22), global_only=True)
-    if addr:
-        server = dict(server, _addr=addr)
+        if not jump or not jump.get("enabled", True):
+            raise A.err(409, "jump_unavailable", "The jump host of this server is missing or disabled")
+        server["_jump"] = dict(jump, _addr=await _network_check(user, jump, int(jump.get("port") or 22), global_only=True))
     return server, g
 
 
 def _public(server: Dict[str, Any], g: Dict[str, Any], snap: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     inv = (snap or {}).get("inventory") or server.get("inventory") or {}
     return {"id": server["id"], "name": server["name"], "host": server["host"], "os_family": server.get("os_family") or "linux",
-            "os": inv.get("os"), "os_version": inv.get("os_version"), "tags": server.get("tags") or [], "protocols": g["protocols"], "files": g["files"],
+            "os": inv.get("os"), "os_version": inv.get("os_version"), "tags": server.get("tags") or [], "protocols": g["protocols"], "files": g["files"], "desktop_files": g.get("desktop_files", False), "clipboard": g.get("clipboard", False),
             "expires_at": g.get("expires_at"), "state": (snap or {}).get("state"), "summary": (snap or {}).get("summary") or {},
             "needs_host_key": "ssh" in (server.get("protocols") or []) and server.get("transport") == "ssh" and not server.get("host_key")}
 
@@ -193,14 +224,11 @@ async def _redeem(ticket: str, sid: int) -> Optional[Dict[str, Any]]:
 
 # ---- SSH terminal -------------------------------------------------------------------------------------------------------------
 async def ssh_session(ws: WebSocket, server: Dict[str, Any], user: Dict[str, Any], cols: int, rows: int) -> None:
-    jump = await A.St().server(server["jump_id"]) if server.get("jump_id") else None
     try:
-        tr = E.make_transport(server, jump)
+        tr = E.make_transport(server, server.get("_jump"))
     except TransportError as e:
         await ws.send_text(json.dumps({"type": "error", "message": e.message}))
         return
-    started = time.time()
-    A.audit(user, "remote_session_open", f"ssh terminal to {server['name']}", "warning")
     try:
         try:
             proc = await tr.open_shell(cols, rows)
@@ -244,7 +272,6 @@ async def ssh_session(ws: WebSocket, server: Dict[str, Any], user: Dict[str, Any
             pass
     finally:
         await tr.close()
-        A.audit(user, "remote_session_close", f"ssh terminal to {server['name']} after {int(time.time() - started)} s")
 
 
 # ---- desktops through guacd -----------------------------------------------------------------------------------------------------
@@ -297,6 +324,27 @@ class GuacParser:
 CLIENT_OK = {"key", "mouse", "size", "sync", "clipboard", "blob", "end", "ack", "nop", "disconnect", "file", "touch"}
 
 
+def allowed_from_browser(ins: List[str], info: Dict[str, Any], streams: set) -> bool:
+    """Is this instruction from the browser forwarded to the gateway? Unknown instructions never are. A "file" (a file
+    dropped on the desktop) needs desktop_files, a "clipboard" needs clipboard; the data of a stream ("blob", "end") is only
+    forwarded for a stream that was itself allowed, so data cannot be smuggled in on a stream that was never opened."""
+    if not ins or ins[0] not in CLIENT_OK:
+        return False
+    op = ins[0]
+    if op in ("file", "clipboard"):
+        if len(ins) < 3 or not info.get("desktop_files" if op == "file" else "clipboard"):
+            return False
+        streams.add(ins[1])
+        return True
+    if op in ("blob", "end"):
+        if len(ins) < 2 or ins[1] not in streams:
+            return False
+        if op == "end":
+            streams.discard(ins[1])
+        return True
+    return True
+
+
 def guac_params(server: Dict[str, Any], protocol: str, info: Dict[str, Any], record: bool) -> Dict[str, str]:
     from config import settings as cfg
     password = cfg.decrypt_password(server["secret"]) if server.get("secret") else ""
@@ -310,10 +358,17 @@ def guac_params(server: Dict[str, Any], protocol: str, info: Dict[str, Any], rec
              "security": server.get("rdp_security") or "any", "ignore-cert": "true" if server.get("rdp_ignore_cert", True) else "false",
              "resize-method": "display-update", "enable-wallpaper": "false", "enable-font-smoothing": "true", "enable-full-window-drag": "false",
              "enable-desktop-composition": "false", "enable-menu-animations": "false", "disable-audio": "true",
-             "enable-drive": "true", "drive-name": "App Base", "drive-path": drive, "create-drive-path": "true",
-             "disable-download": "true", "normalize-clipboard": "windows", "color-depth": "24"}
+             "disable-download": "true", "enable-printing": "false", "enable-audio-input": "false",
+             "normalize-clipboard": "windows", "color-depth": "24"}
+        if info.get("desktop_files"):                  # the session drive only for people allowed to put files on the desktop
+            p.update({"enable-drive": "true", "drive-name": "App Base", "drive-path": drive, "create-drive-path": "true"})
+        else:
+            p["enable-drive"] = "false"
     else:
-        p = {**common, "port": str(server.get("vnc_port") or 5900), "password": password, "color-depth": "24", "cursor": "local"}
+        p = {**common, "port": str(server.get("vnc_port") or 5900), "password": password, "color-depth": "24", "cursor": "local",
+             "enable-sftp": "false", "enable-audio": "false"}
+    if not info.get("clipboard"):                       # the gateway stops both directions; the browser's side is filtered too
+        p.update({"disable-copy": "true", "disable-paste": "true"})
     if record:
         p.update({"recording-path": "/var/lib/guacd/recordings", "recording-name": f"{server['id']}-{protocol}-{int(time.time())}-u{info['user_id']}",
                   "create-recording-path": "true"})
@@ -330,8 +385,6 @@ async def guac_session(ws: WebSocket, server: Dict[str, Any], user: Dict[str, An
         return
     record = bool((await A.St().settings()).get("record_sessions"))
     params = guac_params(server, protocol, info, record)
-    started = time.time()
-    A.audit(user, "remote_session_open", f"{protocol} desktop to {server['name']}", "warning")
     gp = GuacParser()
     try:
         writer.write(enc("select", protocol))
@@ -366,6 +419,7 @@ async def guac_session(ws: WebSocket, server: Dict[str, Any], user: Dict[str, An
 
         down_task = asyncio.create_task(down())
         cp = GuacParser()
+        streams: set = set()                              # streams the browser opened AND was allowed to open
         try:
             while not down_task.done():
                 msg = await ws.receive()
@@ -375,10 +429,8 @@ async def guac_session(ws: WebSocket, server: Dict[str, Any], user: Dict[str, An
                 if text is None:
                     continue
                 for ins in cp.feed(text):
-                    if not ins or ins[0] not in CLIENT_OK:
+                    if not allowed_from_browser(ins, info, streams):
                         continue                                   # silently dropped: the browser cannot reconfigure the session
-                    if ins[0] == "file" and not info.get("files_ok", True):
-                        continue
                     writer.write(enc(*ins))
                 await writer.drain()
         finally:
@@ -393,7 +445,6 @@ async def guac_session(ws: WebSocket, server: Dict[str, Any], user: Dict[str, An
             writer.close()
         except Exception:
             pass
-        A.audit(user, "remote_session_close", f"{protocol} desktop to {server['name']} after {int(time.time() - started)} s")
 
 
 # ---- live sessions: registry (Redis, so every backend worker sees them), re-check while open, end by an administrator ------------
@@ -402,37 +453,80 @@ RECHECK_S = 15            # full re-check of the access (grant, end date, switch
 KILL_POLL_S = 2           # how quickly an administrator's End takes effect (one Redis read)
 
 
-async def _still_allowed(user: Dict[str, Any], sid: int, protocol: str, sess: str, full: bool = True, seen: Optional[Dict[str, Any]] = None) -> Optional[str]:
-    """None while the session may go on; otherwise the reason it is being ended (shown to the user)."""
+ALLOWED, DENIED, UNKNOWN = "allowed", "denied", "unknown"
+
+
+async def _still_allowed(user: Dict[str, Any], sid: int, protocol: str, sess: str, full: bool = True,
+                         seen: Optional[Dict[str, Any]] = None) -> Tuple[str, Optional[str]]:
+    """The state of an open session's access, with the reason:
+        (ALLOWED, None)       it may go on
+        (DENIED, reason)      it must end now (grant removed or expired, switch off, network no longer allowed, ended by an
+                              administrator); the reason is shown to the person
+        (UNKNOWN, detail)     the check could not be made (database, DNS or Redis did not answer). This is NOT taken as
+                              permission: the caller ends the session once the grace period has passed."""
     seen = seen if seen is not None else {}
     r = A.R()
+    unknown: Optional[str] = None
     try:
         if r is not None:
             kill, gen = await r.mget(f"remote:kill:{sess}", "remote:access_gen")
             if kill:
-                return "Ended by an administrator"
+                return DENIED, "Ended by an administrator"
             if gen != seen.get("gen"):                   # an administrator changed access somewhere: check now
                 seen["gen"] = gen
                 full = True
-    except Exception:
-        pass
+    except Exception as e:  # noqa: BLE001 - an End by an administrator cannot be seen while Redis is away
+        unknown, full = f"the session registry (Redis) did not answer: {type(e).__name__}", True
     if not full:
-        return None
+        return (UNKNOWN, unknown) if unknown else (ALLOWED, None)
     try:
-        await _require(user, sid, protocol)
+        server, _ = await _require(user, sid, protocol)
     except HTTPException as e:
         d = e.detail
-        return (d.get("message") if isinstance(d, dict) else str(d)) or "Access removed"
+        code = (e.headers or {}).get("X-Error-Code")
+        msg = (d.get("message") if isinstance(d, dict) else str(d)) or "Access removed"
+        if code == "dns" or e.status_code >= 500:
+            return UNKNOWN, msg                          # the name did not resolve: not proof that access is gone, nor that it stays
+        return DENIED, msg
+    except Exception as e:  # noqa: BLE001 - database or network trouble
+        return UNKNOWN, f"the access check failed: {type(e).__name__}"
+    if seen.get("addr") and server.get("_addr") and server["_addr"] != seen["addr"] and not seen.get("addr_noted"):
+        seen["addr_noted"] = True                         # the connection stays on the address that was checked when it opened
+        A.audit(user, "remote_session_dns_changed", f"{server.get('name')}: the name now resolves to {server['_addr']}; "
+                f"the open session stays on {seen['addr']}", "warning", category="session", session_id=sess)
+    return (UNKNOWN, unknown) if unknown else (ALLOWED, None)
+
+
+async def _end_message(ws: WebSocket, protocol: str, text: str) -> None:
+    try:
+        if protocol == "ssh":
+            await ws.send_text(json.dumps({"type": "error", "message": text}))
+        else:
+            await ws.send_text(enc("error", text, "769").decode())
     except Exception:
-        return None                                 # a passing hiccup (DNS, database) does not cut people off
-    return None
+        pass
 
 
 async def _guarded(ws: WebSocket, user: Dict[str, Any], server: Dict[str, Any], protocol: str, run) -> None:
     """Runs a session, registers it as live, and ends it when its access goes away (grant removed or expired, remote sessions
-    turned off, network limits, server disabled) or an administrator ends it."""
+    turned off, network limits, server disabled), when an administrator ends it, or when its access can no longer be checked
+    for longer than the grace period (revalidation_grace_s). Writes the session's opening and closing to the audit log; the
+    opening first, under audit_policy, so a session that cannot be recorded does not start."""
+    import audit_log
     sess = secrets.token_hex(8)
     r = A.R()
+    st = await A.St().settings()
+    grace = max(0, int(st.get("revalidation_grace_s", 30) or 0))
+    policy = st.get("audit_policy") or "durable"
+    what = f"{'ssh terminal' if protocol == 'ssh' else protocol + ' desktop'} to {server.get('name')}"
+    where = await audit_log.write_audit(user["user_id"], user.get("username"), "remote_session_open", what, None, "warning",
+                                        category="session", target=server.get("name"), outcome="success", session_id=sess)
+    if (policy == "strict" and where != "db") or (policy == "durable" and where == "lost"):
+        await _end_message(ws, protocol, "Session refused: it could not be recorded in the audit log (the database is not "
+                           "answering). Try again in a moment; an administrator can see the audit health in Monitoring.")
+        A.audit(user, "remote_session_refused_unaudited", f"{what}: audit write went to {where}, policy {policy}", "critical",
+                category="session", target=server.get("name"), outcome="denied", session_id=sess)
+        return
     meta = {"id": sess, "user_id": user["user_id"], "username": user.get("username"), "server_id": server["id"],
             "server": server.get("name"), "protocol": protocol, "started": time.time()}
 
@@ -443,10 +537,12 @@ async def _guarded(ws: WebSocket, user: Dict[str, Any], server: Dict[str, Any], 
             except Exception:
                 pass
     await beat()
+    started = time.monotonic()
     task = asyncio.create_task(run())
     reason: Optional[str] = None
     last_full = time.monotonic()
-    seen: Dict[str, Any] = {}
+    seen: Dict[str, Any] = {"addr": server.get("_addr")}
+    unknown_since: Optional[float] = None
     try:
         if r is not None:
             seen["gen"] = await r.get("remote:access_gen")
@@ -457,30 +553,45 @@ async def _guarded(ws: WebSocket, user: Dict[str, Any], server: Dict[str, Any], 
             done, _ = await asyncio.wait({task}, timeout=min(KILL_POLL_S, RECHECK_S))
             if done:
                 break
-            full = time.monotonic() - last_full >= RECHECK_S
-            reason = await _still_allowed(user, server["id"], protocol, sess, full, seen)
-            if reason:
+            full = unknown_since is not None or time.monotonic() - last_full >= RECHECK_S
+            state, why = await _still_allowed(user, server["id"], protocol, sess, full, seen)
+            if state == DENIED:
+                reason = why
                 break
+            if state == UNKNOWN:
+                now = time.monotonic()
+                if unknown_since is None:
+                    unknown_since = now
+                    A.audit(user, "remote_session_check_failed", f"{what}: {why}; grace {grace} s", "warning",
+                            category="session", target=server.get("name"), outcome="failed", session_id=sess)
+                if now - unknown_since >= grace:
+                    reason = (f"its access could not be checked for {int(now - unknown_since)} s ({why}), so it was closed for "
+                              "safety. Open it again when the service is back")
+                    A.audit(user, "remote_session_ended_unverified", f"{what}: {why}", "critical",
+                            category="session", target=server.get("name"), outcome="denied", session_id=sess)
+                    break
+                continue
+            if unknown_since is not None:
+                A.audit(user, "remote_session_check_recovered", f"{what}: access checked again after "
+                        f"{int(time.monotonic() - unknown_since)} s", "info", category="session", session_id=sess)
+                unknown_since = None
             if full:
                 last_full = time.monotonic()
                 await beat()
     finally:
         if reason:
-            try:
-                if protocol == "ssh":
-                    await ws.send_text(json.dumps({"type": "error", "message": f"Session ended: {reason}"}))
-                else:
-                    await ws.send_text(enc("error", f"Session ended: {reason}", "769").decode())
-            except Exception:
-                pass
+            await _end_message(ws, protocol, f"Session ended: {reason}")
             task.cancel()
             try:
                 await task
             except BaseException:
                 pass
-            A.audit(user, "remote_session_ended", f"{protocol} to {server.get('name')}: {reason}", "warning")
+            A.audit(user, "remote_session_ended", f"{what}: {reason}", "warning", category="session",
+                    target=server.get("name"), outcome="denied", session_id=sess)
         elif not task.done():
             task.cancel()
+        A.audit(user, "remote_session_close", f"{what} after {int(time.monotonic() - started)} s", category="session",
+                target=server.get("name"), outcome="ended" if reason else "success", session_id=sess)
         if r is not None:
             try:
                 await r.hdel(LIVE_KEY, sess)
@@ -507,7 +618,7 @@ async def remote_ws(ws: WebSocket, sid: int, ticket: str = Query("")):
             cols, rows = max(20, info["width"] // 9), max(5, info["height"] // 18)
             await _guarded(ws, user, server, "ssh", lambda: ssh_session(ws, server, user, cols, rows))
         else:
-            info["files_ok"] = True
+            info.update(desktop_files=bool(g.get("desktop_files")), clipboard=bool(g.get("clipboard")))
             await _guarded(ws, user, server, info["protocol"], lambda: guac_session(ws, server, user, info))
     finally:
         try:
@@ -542,7 +653,13 @@ async def infra_terminal_ws(ws: WebSocket, sid: int, ticket: str = Query("")):
 
 
 # ---- files (SFTP) ---------------------------------------------------------------------------------------------------------------
-_sftp_pool: Dict[int, Tuple[Any, Any, float]] = {}
+# one kept-open connection per (server, vetted address, vetted jump address): a request whose check vetted another address
+# (DNS changed, or another person's network limits) never reuses a connection to an address it did not vet
+_sftp_pool: Dict[Tuple[int, str, str], Tuple[Any, Any, float]] = {}
+
+
+def _pool_key(server: Dict[str, Any]) -> Tuple[int, str, str]:
+    return (server["id"], server.get("_addr") or "", (server.get("_jump") or {}).get("_addr") or "")
 
 
 async def _sftp(server: Dict[str, Any]):
@@ -556,23 +673,23 @@ async def _sftp(server: Dict[str, Any]):
             except Exception:
                 pass
             await tr.close()
-    ent = _sftp_pool.get(server["id"])
+    key = _pool_key(server)
+    ent = _sftp_pool.get(key)
     if ent is not None:
-        _sftp_pool[server["id"]] = (ent[0], ent[1], now)
+        _sftp_pool[key] = (ent[0], ent[1], now)
         return ent[1]
-    jump = await A.St().server(server["jump_id"]) if server.get("jump_id") else None
-    tr = E.make_transport(server, jump)
+    tr = E.make_transport(server, server.get("_jump"))
     await tr.connect()
     cl = await tr.conn.start_sftp_client()
-    _sftp_pool[server["id"]] = (tr, cl, now)
+    _sftp_pool[key] = (tr, cl, now)
     return cl
 
 
 def _drop_sftp(sid: int) -> None:
-    ent = _sftp_pool.pop(sid, None)
-    if ent:
+    for k in [k for k in _sftp_pool if k[0] == sid]:
+        ent = _sftp_pool.pop(k, None)
         try:
-            ent[1].exit()
+            ent and ent[1].exit()
         except Exception:
             pass
 
@@ -825,7 +942,9 @@ class GrantIn(BaseModel):
     user_id: int
     server_id: int
     protocols: List[str] = Field(default_factory=list, max_length=3)
-    files: bool = False
+    files: bool = False                                       # SFTP (SSH servers)
+    desktop_files: bool = False                               # files dropped onto an RDP desktop (session drive)
+    clipboard: bool = False                                   # copy and paste with a desktop
     expires_at: Optional[float] = None                        # unix seconds; None = no end
 
 
@@ -851,7 +970,7 @@ def _check_nets(values: List[str]) -> List[str]:
 @admin_router.get("")
 async def access_overview(user=Depends(require_admin)):
     users = await A.St().all("SELECT id, username, role FROM users WHERE COALESCE(is_active, TRUE) ORDER BY lower(username)")
-    grants = await A.St().all("SELECT user_id, server_id, protocols, files, expires_at FROM infra_grants")
+    grants = await A.St().all("SELECT user_id, server_id, protocols, files, desktop_files, clipboard, expires_at FROM infra_grants")
     pols = await A.St().all("SELECT user_id, networks FROM infra_user_policy")
     servers = [{"id": s["id"], "name": s["name"], "host": s["host"], "protocols": s.get("protocols") or ["ssh"], "os_family": s.get("os_family") or "linux",
                 "transport": s["transport"]} for s in await A.St().servers() if s["transport"] == "ssh" or s.get("os_family") != "linux"]
@@ -900,16 +1019,23 @@ async def put_grant(body: GrantIn, user=Depends(require_admin)):
     protos = [p for p in dict.fromkeys(body.protocols) if p in PROTOCOLS]
     if not protos and not body.files:
         await A.St().exec("DELETE FROM infra_grants WHERE user_id = :u AND server_id = :s", u=body.user_id, s=body.server_id)
-        A.audit(user, "remote_access_revoked", f"user {body.user_id}, server {body.server_id}", "warning")
+        A.audit(user, "remote_access_revoked", f"user {body.user_id}, server {body.server_id}", "warning", category="access",
+                target=f"server {body.server_id}", outcome="success")
         await A.access_changed()
         return {"ok": True, "removed": True}
+    desktop_files = body.desktop_files and "rdp" in protos      # stored only where it can apply
+    clipboard = body.clipboard and any(p in ("rdp", "vnc") for p in protos)
     await A.St().exec(
-        "INSERT INTO infra_grants (user_id, server_id, protocols, files, expires_at, created_by) VALUES (:u, :s, CAST(:p AS JSONB), :f, "
+        "INSERT INTO infra_grants (user_id, server_id, protocols, files, desktop_files, clipboard, expires_at, created_by) "
+        "VALUES (:u, :s, CAST(:p AS JSONB), :f, :df, :cb, "
         "CASE WHEN CAST(:e AS DOUBLE PRECISION) IS NULL THEN NULL ELSE to_timestamp(CAST(:e AS DOUBLE PRECISION)) END, :by) "
-        "ON CONFLICT (user_id, server_id) DO UPDATE SET protocols = EXCLUDED.protocols, files = EXCLUDED.files, expires_at = EXCLUDED.expires_at",
-        u=body.user_id, s=body.server_id, p=json.dumps(protos), f=body.files, e=body.expires_at, by=user["user_id"])
-    A.audit(user, "remote_access_granted", f"user {body.user_id}, server {body.server_id}: {', '.join(protos)}{' + files' if body.files else ''}"
-            + (f", until {time.strftime('%Y-%m-%d %H:%M', time.gmtime(body.expires_at))} UTC" if body.expires_at else ""), "warning")
+        "ON CONFLICT (user_id, server_id) DO UPDATE SET protocols = EXCLUDED.protocols, files = EXCLUDED.files, "
+        "desktop_files = EXCLUDED.desktop_files, clipboard = EXCLUDED.clipboard, expires_at = EXCLUDED.expires_at",
+        u=body.user_id, s=body.server_id, p=json.dumps(protos), f=body.files, df=desktop_files, cb=clipboard, e=body.expires_at, by=user["user_id"])
+    extra = [x for x, on in (("files", body.files), ("files into the desktop", desktop_files), ("clipboard", clipboard)) if on]
+    A.audit(user, "remote_access_granted", f"user {body.user_id}, server {body.server_id}: {', '.join(protos + extra)}"
+            + (f", until {time.strftime('%Y-%m-%d %H:%M', time.gmtime(body.expires_at))} UTC" if body.expires_at else ""), "warning",
+            category="access", target=f"server {body.server_id}", outcome="success")
     await A.access_changed()
     return {"ok": True}
 

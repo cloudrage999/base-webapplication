@@ -8,7 +8,9 @@ import { apiFetch } from '@/lib/api'
 import { cn } from '@/lib/utils'
 import { GuacClient, KEY, keysym } from './guac'
 
-export function Desktop({ serverId, serverName, protocol }: { serverId: number; serverName: string; protocol: 'rdp' | 'vnc' }) {
+/** canFiles / canClip mirror the person's grant (files into the desktop, clipboard). The server enforces both whatever the
+ *  browser does; these only keep controls that would not work off the screen. */
+export function Desktop({ serverId, serverName, protocol, canFiles = false, canClip = false }: { serverId: number; serverName: string; protocol: 'rdp' | 'vnc'; canFiles?: boolean; canClip?: boolean }) {
   const wrap = useRef<HTMLDivElement>(null)
   const host = useRef<HTMLDivElement>(null)
   const client = useRef<GuacClient | null>(null)
@@ -127,6 +129,7 @@ export function Desktop({ serverId, serverName, protocol }: { serverId: number; 
   const sendFiles = async (files: FileList | File[]) => {
     const c = client.current
     if (!c || protocol !== 'rdp') { toast.error('Files can be dropped into Windows (RDP) sessions only'); return }
+    if (!canFiles) { toast.error('You may not put files on this desktop. An administrator can allow it in Access.'); return }
     for (const f of Array.from(files)) {
       setUploads((u) => [...u, { name: f.name, size: f.size, sent: 0 }])
       try {
@@ -146,11 +149,11 @@ export function Desktop({ serverId, serverName, protocol }: { serverId: number; 
           {state === 'connecting' ? <Loader2 className="h-3 w-3 animate-spin" /> : <span className={cn('h-2 w-2 rounded-full', state === 'connected' ? 'bg-emerald-500' : 'bg-slate-400')} />}
           {state === 'connected' ? `${protocol.toUpperCase()} · ${size.w}×${size.h}${scale < 1 ? ` · ${Math.round(scale * 100)}%` : ''} · ${fps ? `${fps} fps` : 'idle'}` : state === 'connecting' ? 'Connecting…' : 'Disconnected'}
         </span>
-        <span className="text-gray-500">Click the screen to type. {protocol === 'rdp' ? 'Drop files on it to put them in the “App Base” drive.' : ''}</span>
+        <span className="text-gray-500">Click the screen to type. {protocol === 'rdp' && canFiles ? 'Drop files on it to put them in the “App Base” drive.' : ''}</span>
         <span className="ms-auto flex flex-wrap items-center gap-1.5">
           <Button size="sm" variant="outline" disabled={state !== 'connected'} onClick={cad} title="Send Ctrl+Alt+Del"><Keyboard className="h-3.5 w-3.5" />Ctrl+Alt+Del</Button>
-          <Button size="sm" variant="outline" disabled={state !== 'connected'} onClick={() => setClip((x) => ({ ...x, open: !x.open }))}><ClipboardPaste className="h-3.5 w-3.5" />Clipboard</Button>
-          {protocol === 'rdp' && <label className={cn('inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-xl border border-border px-3 text-xs font-bold hover:bg-muted', state !== 'connected' && 'pointer-events-none opacity-50')}>
+          {canClip && <Button size="sm" variant="outline" disabled={state !== 'connected'} onClick={() => setClip((x) => ({ ...x, open: !x.open }))}><ClipboardPaste className="h-3.5 w-3.5" />Clipboard</Button>}
+          {protocol === 'rdp' && canFiles && <label className={cn('inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-xl border border-border px-3 text-xs font-bold hover:bg-muted', state !== 'connected' && 'pointer-events-none opacity-50')}>
             <Upload className="h-3.5 w-3.5" />Upload<input type="file" multiple hidden onChange={(e) => { if (e.target.files) void sendFiles(e.target.files); e.target.value = '' }} /></label>}
           <Button size="sm" variant="outline" onClick={() => void toggleFull()} title="Full screen">{full ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}</Button>
           {state === 'connected' || state === 'connecting'
@@ -161,8 +164,8 @@ export function Desktop({ serverId, serverName, protocol }: { serverId: number; 
       {error && <div role="alert" className="rounded-xl border border-red-300 bg-red-50 px-3 py-2 text-xs text-red-900">{error}</div>}
       <div ref={wrap} tabIndex={0} data-keyboard-capture aria-label={`${serverName} desktop`}
         onKeyDown={onKeyDown} onKeyUp={onKeyUp} onBlur={releaseAll}
-        onPaste={(e) => { const t = e.clipboardData.getData('text'); if (t) { client.current?.clipboard(t); e.preventDefault() } }}
-        onDragOver={(e) => { e.preventDefault(); setDrag(true) }} onDragLeave={() => setDrag(false)}
+        onPaste={(e) => { const t = e.clipboardData.getData('text'); if (t && canClip) { client.current?.clipboard(t); e.preventDefault() } }}
+        onDragOver={(e) => { e.preventDefault(); if (canFiles && protocol === 'rdp') setDrag(true) }} onDragLeave={() => setDrag(false)}
         onDrop={(e) => { e.preventDefault(); setDrag(false); if (e.dataTransfer.files.length) void sendFiles(e.dataTransfer.files) }}
         onContextMenu={(e) => e.preventDefault()}
         className={cn('scheme-light relative min-h-[420px] flex-1 overflow-hidden rounded-xl border border-slate-700 bg-[#0b0f17] outline-none focus:ring-2 focus:ring-sky-500/60', drag && 'ring-4 ring-sky-400')}>
@@ -174,7 +177,7 @@ export function Desktop({ serverId, serverName, protocol }: { serverId: number; 
               : <span>Session closed. <button type="button" className="font-bold text-sky-300 underline" onClick={() => void connect()}>Reconnect</button></span>}
           </div>
         )}
-        {clip.open && (
+        {clip.open && canClip && (
           <div className="absolute end-3 top-3 z-20 grid w-[min(44rem,calc(100%-1.5rem))] gap-2 rounded-xl border border-border bg-surface/95 p-3 shadow-2xl backdrop-blur sm:grid-cols-2" onKeyDown={(e) => e.stopPropagation()} onKeyUp={(e) => e.stopPropagation()}>
             <label className="text-[11px] font-bold text-gray-600">Send to the remote clipboard
               <textarea value={clip.local} onChange={(e) => setClip((x) => ({ ...x, local: e.target.value }))} rows={3} className="mt-1 w-full rounded-lg border border-border bg-surface p-2 font-mono text-xs" placeholder="Type or paste here, then Send" />

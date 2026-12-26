@@ -12,6 +12,7 @@ App Base keeps its state in five places. Only some of them are authoritative; th
 | Redis data (sessions, lockout counters, cached settings, short-lived state) | `redis-HHMMSS.rdb.gz.enc` | Partly | Everything in it is rebuildable; without it users sign in again |
 | Grafana (dashboards and users created in the UI) | `grafana-HHMMSS.tgz.enc` | No | Hand-made dashboards; the provisioned ones return |
 | Prometheus history, live remote sessions | not backed up | No (rebuildable) | Metrics history starts again; remote terminals and desktops are reopened |
+| Audit spool (`audit-spool` volume) | not backed up | Normally empty | Holds audit events only while PostgreSQL does not answer; they move into the database (and so into the next backup) as soon as it answers. `GET /api/admin/audit/health` shows how many are waiting |
 | Every set also holds | `MANIFEST` (size and sha256 of each file) and `MANIFEST.hmac` (signed with the passphrase) |  | Detects corruption and tampering |
 
 

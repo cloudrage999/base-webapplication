@@ -38,7 +38,7 @@ export interface Detail {
 }
 export interface Alert { id: number; rule_id: number | null; server_id: number; server?: string; metric: string; severity: 'info' | 'warning' | 'critical'; message: string; value: number | null; state: 'firing' | 'resolved'; started_at: number; resolved_at: number | null; acked_by: string | null; acked_at: number | null }
 export interface Rule { id?: number; metric: string; op: '>' | '<'; threshold: number; for_s: number; severity: 'info' | 'warning' | 'critical'; server_id: number | null; enabled: boolean }
-export interface Settings { allow_terminal: boolean; record_sessions: boolean; allow_process_control: boolean; allow_service_control: boolean; history_hours: number; ssh_available: boolean; collector: { leader: boolean; servers: number; cycles: number; errors: number; last_round_ms: number } }
+export interface Settings { allow_terminal: boolean; record_sessions: boolean; revalidation_grace_s: number; audit_policy: 'strict' | 'durable' | 'best_effort'; allow_process_control: boolean; allow_service_control: boolean; history_hours: number; ssh_available: boolean; collector: { leader: boolean; servers: number; cycles: number; errors: number; last_round_ms: number } }
 export interface TestStage { stage: string; ok: boolean; ms?: number; code?: string; message?: string; server_version?: string }
 export interface TestResult { ok: boolean; stages: TestStage[]; inventory?: Inventory; host_key?: string; host_key_alg?: string; host_key_status?: 'new' | 'pinned' | 'changed' | '' }
 export interface History { fields: string[]; points: (number | null)[][]; resolution?: string }
