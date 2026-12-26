@@ -30,7 +30,7 @@ Every data file is compressed and then encrypted with AES-256-CBC (PBKDF2, 600,0
 | `manual/<date>` | `./manage.sh backup-now` | BACKUP_RETENTION_DAYS |
 | `pre-update/<date>` | Before an update | Newest BACKUP_PRE_UPDATE_KEEP (5) |
 
-When the total exceeds BACKUP_MAX_TOTAL_GB (50) the oldest sets go first; the newest complete set of every kind is never removed, so the limit cannot leave you without a backup. All five BACKUP_* limits are keys in Configuration > System and are read before every run. The update importer also writes `backups/pre-<version>_*.dump` (a verified database dump) and `backups/state-*.tar.gz`.
+When the total exceeds BACKUP_MAX_TOTAL_GB (50) the oldest sets go first; the newest complete set of every kind is never removed, so the limit cannot leave you without a backup. All five BACKUP_* limits are settings in Configuration › Settings (group Backups) and are read before every run. The update importer also writes `backups/pre-<version>_*.dump` (a verified database dump) and `backups/state-*.tar.gz`.
 
 > **Note.** A backup that sits on the same disk as the data is not a disaster-recovery copy. Set up at least one of the three off-server routes below the same day you install.
 
