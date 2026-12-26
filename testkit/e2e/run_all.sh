@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The whole browser + live-stack test kit, one line per suite and a summary at the end.
 #   bash testkit/e2e/run_all.sh            (starts the test stack if it is not running)
-# Needs: the test stack (testkit/stack.sh: Postgres, Redis, simulated servers, desktop gateway stand-in,
+# Needs: the test stack (testkit/stack.sh: Postgres, Redis,
 # backend, Vite) and Playwright with Chromium for python3.
 set -uo pipefail
 cd "$(dirname "$0")/../.."
@@ -20,8 +20,6 @@ suite() {   # name, command...
 }
 suite crawl            python3 testkit/e2e/crawl.py
 suite flows            python3 testkit/e2e/flows.py
-suite simulated-ssh    "$PY" testkit/sim_ssh_check.py
-suite remote-access    "$PY" testkit/remote_access_check.py
 suite mfa              python3 testkit/mfa_ui_check.py
 suite tab-access       python3 testkit/e2e/tab_access_check.py
 suite tab-motion       python3 testkit/e2e/motion.py

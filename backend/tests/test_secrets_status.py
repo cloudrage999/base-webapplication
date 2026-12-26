@@ -1,4 +1,4 @@
-"""Configuration tab -> Infrastructure secrets: status only, never a value; weak/common values are flagged."""
+"""Configuration tab -> Secrets: status only, never a value; weak/common values are flagged."""
 import os, sys, asyncio
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "app"))
 os.environ.setdefault("ENVIRONMENT", "development")

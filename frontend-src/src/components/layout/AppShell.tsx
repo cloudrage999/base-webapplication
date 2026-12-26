@@ -183,14 +183,7 @@ export function AppShell() {
   switchRef.current = switchTab
   useEffect(() => {
     const h = (e: Event) => {
-      const t = (e as CustomEvent<TabId>).detail
-      if (t === 'remote') {                                   // Remote Access lives in Monitoring > Infrastructure now
-        try { localStorage.setItem('appbase.sub.monitoring', 'infra'); localStorage.setItem('appbase.sub.infra-view', 'remote') } catch { /* private mode */ }
-        switchRef.current('monitoring')
-        window.setTimeout(() => window.dispatchEvent(new CustomEvent('infra:view', { detail: 'remote' })), 0)
-        return
-      }
-      switchRef.current(t)
+      switchRef.current((e as CustomEvent<TabId>).detail)
     }
     window.addEventListener('app:navigate', h)
     return () => window.removeEventListener('app:navigate', h)
@@ -505,7 +498,7 @@ export function AppShell() {
       <CursorLayer />
       <TeamDialogs />
       <ReportViewerHost />
-      {!(activeTab === 'team' && teamSub === 'chat') && <ChatBubble userId={userId ?? undefined} />}   {/* the full chat is already on screen */}
+      {!(activeTab === 'team' && teamSub === 'chat') && (role === 'admin' || !hiddenTabs.includes('team')) && <ChatBubble userId={userId ?? undefined} />}   {/* the full chat is already on screen; no chat when Team Workspace is off for this person */}
       <FxLayer />
       {trailEver && <Suspense fallback={null}><TrailLayer /></Suspense>}
       <ClickFxLayer />

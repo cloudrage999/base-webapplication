@@ -11,8 +11,6 @@ anyio==4.15.1 \
     --hash=sha256:6152fdbbf9a77fdec97731721bebf7c4c44f7c29b424b0065826173efc7ed101   # anyio-4.15.1-py3-none-any.whl
 asyncpg==0.32.0 \
     --hash=sha256:968c570c5913b7ce0995953d7239bd2367142d1af4359f87699f7a6ca75c4382   # asyncpg-0.32.0-cp311-cp311-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl
-asyncssh==2.24.0 \
-    --hash=sha256:9abd46300adcb6d4b73269b34c53cd0d17a138b9a22b5b38008ce7d5808734b7   # asyncssh-2.24.0-py3-none-any.whl (deps cryptography, typing-extensions: pinned below)
 bcrypt==4.0.1 \
     --hash=sha256:ae88eca3024bb34bb3430f964beab71226e761f51b912de5133470b649d82344   # bcrypt-4.0.1-cp36-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl
 certifi==2026.10.19 \

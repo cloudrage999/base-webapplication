@@ -22,13 +22,11 @@ Needs PostgreSQL server binaries, Redis, Python 3.11 with `backend/requirements.
 # once: a local PostgreSQL role for the stack (the defaults are app / app; override with KIT_PG_USER / KIT_PG_PASSWORD)
 sudo -u postgres psql -c "CREATE ROLE app LOGIN SUPERUSER PASSWORD 'app'"
 
-PY=/path/to/venv/bin/python bash testkit/stack.sh up    # PostgreSQL, Redis, guacd stand-in, backend :8000, Vite :5173
+PY=/path/to/venv/bin/python bash testkit/stack.sh up    # PostgreSQL, Redis, backend :8000, Vite :5173
 bash testkit/stack.sh status | logs | restart-backend | down
 ```
 
 Open http://127.0.0.1:5173/static/ and sign in as `admin` with the password in `testkit/env.sh` (`KIT_PW`). These are local test values; the stack sets `ENVIRONMENT=development` and the backend refuses them anywhere else.
-
-`REMOTE_SIM=1` (set by the stack) makes the Infrastructure Center and Remote Access talk to simulated Linux servers on the backend machine, so you need no real servers. It is refused when `ENVIRONMENT=production`.
 
 ## Code map
 

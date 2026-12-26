@@ -76,10 +76,20 @@ export interface UserUpdatePayload {
 export interface SystemConfigRow {
   key: string
   value: string | null
+  default?: string
   is_secret: boolean
+  label?: string
+  group?: string
+  kind?: 'int' | 'choice' | 'text' | 'secret'
+  unit?: string | null
+  min?: number | null
+  max?: number | null
+  choices?: [string, string][] | null
   description: string | null
   applies?: string
   source?: string
+  updated_at?: string | null
+  updated_by?: string | null
 }
 
 export interface SystemConfigListResponse {

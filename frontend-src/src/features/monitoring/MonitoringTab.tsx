@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Activity, ExternalLink, Server, Boxes, BellRing } from 'lucide-react'
 import { alertDialog } from '@/store/confirm'
@@ -11,10 +11,7 @@ import { useAuthStore } from '@/store/auth'
 import { TelemetrySection } from './TelemetrySection'
 import { BuiltinHealth } from './BuiltinHealth'
 import { SubTabs, TabBadge, useSub } from '@/components/ui/SubTabs'
-import { Layers, ServerCog } from 'lucide-react'
-
-// the Infrastructure Center is its own chunk: it loads when its sub-tab is first opened
-const InfraCenter = lazy(() => import('@/features/infra/InfraCenter').then((m) => ({ default: m.InfraCenter })))
+import { Layers } from 'lucide-react'
 
 type Sample = { labels: Record<string, string>; value: number }
 type Snapshot = {
@@ -71,25 +68,12 @@ function Bar({ pct, warn }: { pct: number; warn?: boolean }) {
   )
 }
 
-type MonSub = 'live' | 'deep' | 'infra'
+type MonSub = 'live' | 'deep'
 
-/** Monitoring: Live and Deep dive, plus Infrastructure (servers, remote access, alerts...). Infrastructure stays mounted once
- *  opened, so open remote terminals and desktops survive a look at another view. */
+/** Monitoring: the live state of this application (Live) and its history and internals (Deep dive). */
 export function MonitoringTab({ active = true }: { active?: boolean }) {
-  const role = useAuthStore((s) => s.role)
-  const [sub, setSub] = useSub<MonSub>('monitoring', ['live', 'deep', 'infra'], 'live')
-  const [infraSeen, setInfraSeen] = useState(sub === 'infra')
-  useEffect(() => { if (sub === 'infra') setInfraSeen(true) }, [sub])
-  return (
-    <>
-      <MonitoringViews active={active} sub={sub} setSub={setSub} />
-      {role === 'admin' && infraSeen && (
-        <div hidden={sub !== 'infra'} className="mt-4">
-          <Suspense fallback={<div className="py-8 text-center text-sm text-gray-400">Loading…</div>}><InfraCenter active={active && sub === 'infra'} /></Suspense>
-        </div>
-      )}
-    </>
-  )
+  const [sub, setSub] = useSub<MonSub>('monitoring', ['live', 'deep'], 'live')
+  return <MonitoringViews active={active} sub={sub} setSub={setSub} />
 }
 
 function MonitoringViews({ active, sub, setSub }: { active: boolean; sub: MonSub; setSub: (v: MonSub) => void }) {
@@ -106,7 +90,7 @@ function MonitoringViews({ active, sub, setSub }: { active: boolean; sub: MonSub
   const { data, error } = useQuery({
     queryKey: ['monitoring'],
     queryFn: () => apiFetch<Snapshot>('/api/monitoring/snapshot'),
-    refetchInterval: sub === 'infra' ? false : 5000,
+    refetchInterval: 5000,
   })
   // rolling history for the sparklines (kept client side: Prometheus has the long history in Grafana)
   const hist = useRef<Record<string, number[]>>({})
@@ -125,7 +109,7 @@ function MonitoringViews({ active, sub, setSub }: { active: boolean; sub: MonSub
 
   const subTabs = (n: number) => (
     <SubTabs id="mon" label="Monitoring views" value={sub} onChange={setSub}
-      tabs={[{ id: 'live', label: 'Live', icon: Activity, badge: <TabBadge n={n} /> }, { id: 'deep', label: 'Deep dive', icon: Layers }, { id: 'infra', label: 'Infrastructure', icon: ServerCog }]} />
+      tabs={[{ id: 'live', label: 'Live', icon: Activity, badge: <TabBadge n={n} /> }, { id: 'deep', label: 'Deep dive', icon: Layers }]} />
   )
   const heading = (n: number, right?: React.ReactNode) => (
     <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
@@ -134,7 +118,6 @@ function MonitoringViews({ active, sub, setSub }: { active: boolean; sub: MonSub
       {right && <div className="ms-auto flex flex-wrap items-center gap-2">{right}</div>}
     </div>
   )
-  if (sub === 'infra' && role === 'admin') return heading(data?.data?.alerts?.length ?? 0)       // the view itself: MonitoringTab
   if (error) return <p className="py-8 text-center text-danger">Monitoring unavailable: {(error as Error).message}</p>
   if (!data) return <div className="py-8 text-center text-sm text-gray-400">Loading…</div>
   if (!data.available)

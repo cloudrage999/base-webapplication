@@ -16,8 +16,8 @@ import request_context
 
 CHANGE = frozenset((b"POST", b"PUT", b"PATCH", b"DELETE"))
 SKIP = frozenset({
-    "/api/auth/ws-ticket", "/api/auth/refresh", "/api/remote/servers/{sid}/ticket", "/api/infra/servers/{sid}/terminal-ticket",
-    "/api/workspace/chat/{channel}/read", "/api/remote/servers/{sid}/files/link",
+    "/api/auth/ws-ticket", "/api/auth/refresh",
+    "/api/workspace/chat/{channel}/read",
 })
 _NO_STORE = [(b"cache-control", b"no-store"), (b"pragma", b"no-cache")]
 

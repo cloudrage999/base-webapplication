@@ -32,7 +32,7 @@ const TOURS: Partial<Record<TabId, Step[]>> = {
     { find: /deep dive/i, title: 'Deep dive', text: 'Per-container table and data-store figures for troubleshooting. Live is enough for daily checks.' },
   ],
   configuration: [
-    { find: /system/i, title: 'System settings', text: 'Limits, sign-in rules and captcha, applied at once. Infrastructure secrets, the next tab, hold the keys and passwords.' },
+    { find: /system/i, title: 'System settings', text: 'Sign-in rules, storage limits, backups and the audit log, applied at once. Secrets, the next section, shows whether the passwords of the stack are healthy.' },
   ],
   admin: [{ find: /user/i, title: 'Administration', text: 'Create users, reset passwords, decide who sees which tab, and end sessions.' }],
   logs: [{ find: /all severities|auto-refresh/i, title: 'Logs', text: 'What happened and who did it, newest first. Filter by level, person or event.' }],

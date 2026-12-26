@@ -390,25 +390,25 @@ async def audit_verify(limit: int = Query(200_000, ge=1, le=1_000_000), current_
     return res
 
 
-_INFRA_SECRETS = [
-    # env name, used by, how to change it
-    ("POSTGRES_PASSWORD", "postgres, backends, backup", "./rotate-db-password.sh (changes the role and the secret together)"),
-    ("REDIS_PASSWORD", "redis, backends, redis-exporter", "./secretsctl.sh rotate redis_password"),
-    ("ENCRYPTION_KEY", "backends (encrypts stored server credentials)", "never rotate in place: stored credentials become unreadable. Back it up: ./secretsctl.sh backup <file.enc> (it is also inside every backup set)"),
-    ("BACKUP_PASSPHRASE", "backup service (encrypts every backup file; not visible to the backend)", "generated on first start. Keep a copy OFF this server. Changing it only affects NEW backups: keep the old value for the old ones"),
-    ("GRAFANA_ADMIN_PASSWORD", "grafana (not visible to the backend)", "./secretsctl.sh rotate grafana_admin_password"),
+_STACK_SECRETS = [
+    # env name, what it is, used by, how to change it
+    ("POSTGRES_PASSWORD", "Database password", "postgres, backends, backup", "./rotate-db-password.sh (changes the role and the secret together)"),
+    ("REDIS_PASSWORD", "Redis password", "redis, backends, redis-exporter", "./secretsctl.sh rotate redis_password"),
+    ("ENCRYPTION_KEY", "Encryption key", "backends (encrypts two-step sign-in secrets and secret settings)", "never rotate in place: what it encrypted becomes unreadable. Back it up: ./secretsctl.sh backup <file.enc> (it is also inside every backup set)"),
+    ("BACKUP_PASSPHRASE", "Backup passphrase", "backup service (encrypts every backup file; not visible to the backend)", "generated on first start. Keep a copy OFF this server. Changing it only affects NEW backups: keep the old value for the old ones"),
+    ("GRAFANA_ADMIN_PASSWORD", "Grafana administrator password", "grafana (not visible to the backend)", "./secretsctl.sh rotate grafana_admin_password"),
 ]
 
 
 @router.get("/api/admin/secrets-status")
-async def infra_secrets_status(current_user: dict = Depends(require_admin)):
-    """Which infrastructure secrets exist and how healthy they are -- never their values.  They live on the host
+async def secrets_status(current_user: dict = Depends(require_admin)):
+    """Which secrets of the stack exist and how healthy they are -- never their values.  They live on the host
     (docker/.env -> Docker secrets) on purpose: the app needs them before it can reach its own database, and a web
     UI that could rewrite its own database/Redis passwords would also need control of the other containers."""
     import hashlib
     from config import read_secret
     out = []
-    for name, used_by, how in _INFRA_SECRETS:
+    for name, label, used_by, how in _STACK_SECRETS:
         try:
             v = read_secret(name)
         except Exception:
@@ -416,7 +416,7 @@ async def infra_secrets_status(current_user: dict = Depends(require_admin)):
         visible = bool(v)
         from common_passwords import is_common_password
         weak = visible and (len(v) < 16 or v.lower() in ("change-me", "changeme", "password", "admin") or is_common_password(v))
-        out.append({"name": name, "used_by": used_by, "rotate": how, "visible": visible,
+        out.append({"name": name, "label": label, "used_by": used_by, "rotate": how, "visible": visible,
                     "source": ("docker secret file" if os.getenv(f"{name}_FILE") else "environment") if visible else "not visible to the backend",
                     "length": len(v) if visible else None, "fingerprint": hashlib.sha256(v.encode()).hexdigest()[:8] if visible else None,
                     "weak": bool(weak)})
@@ -446,11 +446,6 @@ async def update_system_config(update: AppConfigUpdate, current_user: dict = Dep
     await _notify_admins_global(current_user, "system_config", f"{current_user['username']} changed system setting {update.key}", [update.key])
     return {"message": f"'{update.key}' updated", "note": "Applies: " + app_config_module.APPLIES.get(update.key, "at once, on every backend"),
             "backends": await app_config_module.seen_report()}
-
-def _config_apply_note(key: str) -> str:
-    if key == "REDIS_URL":
-        return "Redis URL changed -- takes effect on next backend restart."
-    return "Takes effect immediately."
 
 
 # === LOGS TAB ===

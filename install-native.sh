@@ -59,7 +59,6 @@ id appbase >/dev/null 2>&1 || run useradd --system --home "$DIR" --shell /usr/sb
 SEC=/etc/appbase/secrets; run install -d -m 0750 -o root -g appbase /etc/appbase "$SEC" /etc/appbase/certs
 run install -d -m 0755 -o root -g root "$DIR"
 run install -d -m 0750 -o appbase -g appbase "$DIR/data"
-run install -d -m 0750 -o appbase -g appbase "$DIR/data/recordings" "$DIR/data/recordings/terminal"   # remote session recordings
 
 say "Application files and Python environment"
 if [ "$DRY" = 0 ]; then
@@ -134,7 +133,6 @@ WS_BATCH_WINDOW_MS=15
 DB_POOL_SIZE=5
 DB_MAX_OVERFLOW=5
 PLACEMENT_SLOTS=$BACKENDS
-REMOTE_RECORDINGS=$DIR/data/recordings
 ENV
 chmod 0640 "$ENVF"; chown root:appbase "$ENVF"
 fi
@@ -220,5 +218,4 @@ fi
 say "Done. Open https://${HOSTS[0]}/   (kept for rollback: $DIR/app.old)"
 echo "    logs:    journalctl -u 'appbase-*' -f        status: systemctl status 'appbase-*' --no-pager"
 echo "    restart: systemctl restart appbase-backend@1 nginx"
-echo "    Not part of the native kit: Grafana / Prometheus / Loki (the Monitoring tab shows the backend's own checks) and the"
-echo "    remote desktop gateway (guacd): terminals and files work, Windows / VNC desktops need the Docker install."
+echo "    Not part of the native kit: Grafana / Prometheus / Loki (the Monitoring tab shows the backend's own checks)."

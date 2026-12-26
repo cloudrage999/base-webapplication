@@ -35,34 +35,58 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_CACHE_TTL = 30  # seconds
 
-# Known configuration keys, their defaults, and whether they hold a secret
-# (secrets are Fernet-encrypted at rest and masked on read-back to the UI).
+# Known settings: default, whether it is a secret (encrypted at rest, never sent back to the browser), and what the
+# Configuration tab shows: group, label, explanation, kind of value ("int" with min/max and unit, "choice", "text",
+# "secret"). A product adds its own settings with register(); they appear in their own group.
+GROUPS = ["Sign-in", "Team Workspace storage", "Backups", "Audit log"]
 REGISTRY: Dict[str, Dict[str, Any]] = {
-    "REDIS_URL":               {"default": "redis://redis:6379/0", "secret": False,
-                                 "description": "Redis connection URL"},
-    "CAPTCHA_SITE_KEY":        {"default": "", "secret": False,
-                                 "description": "hCaptcha site key (public, shown on login form)"},
-    "CAPTCHA_SECRET_KEY":      {"default": "", "secret": True,
-                                 "description": "hCaptcha secret key (server-side verification)"},
-    "MFA_REQUIRED":            {"default": "off", "secret": False,
-                                 "description": "Multi-factor sign-in: off | admins | all. People it covers who have not set up an authenticator app are asked to do so at their next sign-in (Administration > Security)."},
-    "WS_USER_QUOTA_MB": {"default": "10240", "secret": False,
-                                  "description": "Team library: default storage each user may fill with what they share (MB; 10240 = 10 GB). When it is full the user must delete files to share more. An administrator can give any user a different limit in Team > Storage. Applies at once."},
-    "WS_ITEM_MAX_MB": {"default": "64", "secret": False,
-                                  "description": "Team library: largest single file or export that can be shared (MB). Applies at once."},
-    "BACKUP_RETENTION_DAYS": {"default": "30", "secret": False,
-                                  "description": "Backups: daily and manual backups older than this many days are deleted (the newest one is always kept). Read by the backup service before every run."},
-    "BACKUP_RECENT_KEEP": {"default": "8", "secret": False,
-                                  "description": "Backups: how many of the frequent ('recent') backup sets to keep; older ones are deleted. With a 6-hour interval, 8 = two days of fine-grained restore points."},
-    "BACKUP_PRE_UPDATE_KEEP": {"default": "5", "secret": False,
-                                  "description": "Backups: how many of the backups made automatically before an update to keep."},
-    "BACKUP_MAX_TOTAL_GB": {"default": "50", "secret": False,
-                                  "description": "Backups: size limit for the whole backup folder (GB). Above it the oldest backups are deleted first; the newest backup of every kind is never deleted, so the limit can never leave you without one."},
-    "BACKUP_INTERVAL_HOURS": {"default": "6", "secret": False,
-                                  "description": "Backups: hours between two automatic backups. Takes effect after the next run."},
-    "AUDIT_LOG_RETENTION_DAYS": {"default": "90", "secret": False,
-                                  "description": "How long audit log entries are kept"},
+    "MFA_REQUIRED": {
+        "default": "off", "secret": False, "group": "Sign-in", "label": "Two-step sign-in required for",
+        "kind": "choice", "choices": [["off", "Nobody (optional for everyone)"], ["admins", "Administrators"], ["all", "Everyone"]],
+        "description": "People it covers who have not set up an authenticator app are asked to do so at their next sign-in."},
+    "CAPTCHA_SITE_KEY": {
+        "default": "", "secret": False, "group": "Sign-in", "label": "hCaptcha site key", "kind": "text",
+        "description": "Empty: the built-in picture captcha is used after failed sign-ins. With both hCaptcha keys set, hCaptcha is used instead (it needs internet access from the browsers)."},
+    "CAPTCHA_SECRET_KEY": {
+        "default": "", "secret": True, "group": "Sign-in", "label": "hCaptcha secret key", "kind": "secret",
+        "description": "Used by the server to check hCaptcha answers. Stored encrypted and never shown again."},
+    "WS_USER_QUOTA_MB": {
+        "default": "10240", "secret": False, "group": "Team Workspace storage", "label": "Storage per person",
+        "kind": "int", "min": 0, "max": 10_000_000, "unit": "MB",
+        "description": "How much each person may share in team libraries (10240 MB = 10 GB). An administrator can give one person a different limit in Team Workspace."},
+    "WS_ITEM_MAX_MB": {
+        "default": "64", "secret": False, "group": "Team Workspace storage", "label": "Largest shared file",
+        "kind": "int", "min": 1, "max": 4_096, "unit": "MB",
+        "description": "The largest single file or export that can be shared in a team library."},
+    "BACKUP_INTERVAL_HOURS": {
+        "default": "6", "secret": False, "group": "Backups", "label": "Time between automatic backups",
+        "kind": "int", "min": 1, "max": 168, "unit": "hours", "description": "How often the backup service makes a backup set."},
+    "BACKUP_RECENT_KEEP": {
+        "default": "8", "secret": False, "group": "Backups", "label": "Recent backups kept",
+        "kind": "int", "min": 1, "max": 1_000, "unit": "backups",
+        "description": "How many of the frequent backup sets are kept. Every 6 hours with 8 kept gives two days of restore points."},
+    "BACKUP_RETENTION_DAYS": {
+        "default": "30", "secret": False, "group": "Backups", "label": "Daily and manual backups kept for",
+        "kind": "int", "min": 1, "max": 3_650, "unit": "days", "description": "Older ones are deleted; the newest is always kept."},
+    "BACKUP_PRE_UPDATE_KEEP": {
+        "default": "5", "secret": False, "group": "Backups", "label": "Backups made before updates kept",
+        "kind": "int", "min": 1, "max": 100, "unit": "backups", "description": "An update always makes a backup first; this many of them are kept."},
+    "BACKUP_MAX_TOTAL_GB": {
+        "default": "50", "secret": False, "group": "Backups", "label": "Size limit of all backups",
+        "kind": "int", "min": 1, "max": 100_000, "unit": "GB",
+        "description": "Above it the oldest backups are deleted first. The newest backup of every kind is never deleted."},
+    "AUDIT_LOG_RETENTION_DAYS": {
+        "default": "90", "secret": False, "group": "Audit log", "label": "Audit events kept for",
+        "kind": "int", "min": 1, "max": 36_500, "unit": "days", "description": "Older events are deleted once a day."},
 }
+
+
+def register(key: str, meta: Dict[str, Any]) -> None:
+    """A product's own setting (same fields as above). Call at import time, before the app starts."""
+    meta = {"secret": False, "kind": "text", "group": "Product", **meta}
+    REGISTRY[key] = meta
+    if meta["group"] not in GROUPS:
+        GROUPS.append(meta["group"])
 
 _cache: Dict[str, Any] = {}
 _cache_ts: Dict[str, float] = {}
@@ -240,59 +264,37 @@ def _db_description(meta: Dict[str, Any]) -> str:
 # main.py), so a value like "fast" or "4k" used to be accepted here and then
 # crash the code that read it later (ValueError on the next send/poll).
 # Rejecting it at save time turns that into an immediate, readable 400.
-_INT_KEYS = {
-    "BACKUP_RETENTION_DAYS": (1, 3_650),
-    "BACKUP_RECENT_KEEP": (1, 1_000),
-    "BACKUP_PRE_UPDATE_KEEP": (1, 100),
-    "BACKUP_MAX_TOTAL_GB": (1, 100_000),
-    "BACKUP_INTERVAL_HOURS": (1, 168),
-    "WS_USER_QUOTA_MB": (0, 10_000_000),
-    "WS_ITEM_MAX_MB": (1, 4_096),
-    "AUDIT_LOG_RETENTION_DAYS": (1, 36_500),
-}
-
-def _check_redis_url(value: str) -> str:
-    """A Redis URL that cannot connect breaks the next restart, so reject what is plainly not one."""
-    from urllib.parse import urlparse
-    text = (value or "").strip()
-    if not text or len(text) > 500 or any(c.isspace() or ord(c) < 32 for c in text):
-        raise ValueError("REDIS_URL must be one URL such as redis://redis:6379/0 (no spaces)")
-    u = urlparse(text)
-    if u.scheme not in ("redis", "rediss", "unix"):
-        raise ValueError("REDIS_URL must start with redis://, rediss:// or unix://")
-    if u.scheme != "unix":
-        try:
-            port = u.port
-        except ValueError:
-            raise ValueError("REDIS_URL: the port must be a number from 1 to 65535")
-        if not u.hostname:
-            raise ValueError("REDIS_URL needs a host name, e.g. redis://redis:6379/0")
-        if port is not None and not 1 <= port <= 65535:
-            raise ValueError("REDIS_URL: the port must be a number from 1 to 65535")
-        if u.path not in ("", "/") and not u.path[1:].isdigit():
-            raise ValueError("REDIS_URL: the path is the database number, e.g. /0")
-    return text
+def _int_range(key: str):
+    m = REGISTRY.get(key) or {}
+    return (m["min"], m["max"]) if m.get("kind") == "int" else None
 
 
 def normalize_value(key: str, value: str) -> str:
     """Validate (and lightly normalise) a value before it is stored.
     Raises ValueError with a message meant to be shown to the admin."""
-    if key in _INT_KEYS:
-        lo, hi = _INT_KEYS[key]
+    meta = REGISTRY.get(key) or {}
+    label = meta.get("label", key)
+    rng = _int_range(key)
+    if rng:
+        lo, hi = rng
         text = (value or "").strip()
         try:
             number = int(text)
         except ValueError:
-            raise ValueError(f"{key} must be a whole number (got '{value}')")
+            raise ValueError(f"{label} must be a whole number (got '{value}')")
         if not lo <= number <= hi:
-            raise ValueError(f"{key} must be between {lo} and {hi} (got {number})")
+            raise ValueError(f"{label} must be between {lo} and {hi} (got {number})")
         return str(number)
-    if key == "REDIS_URL":
-        return _check_redis_url(value)
-    if key == "CAPTCHA_SITE_KEY":
+    if meta.get("kind") == "choice":
+        text = (value or "").strip()
+        allowed = [c[0] for c in meta["choices"]]
+        if text not in allowed:
+            raise ValueError(f"{label} must be one of: {', '.join(allowed)} (got '{value}')")
+        return text
+    if meta.get("kind") == "text":
         text = (value or "").strip()
         if len(text) > 256 or any(ord(c) < 32 for c in text):
-            raise ValueError(f"{key} must be at most 256 characters on one line")
+            raise ValueError(f"{label} must be at most 256 characters on one line")
         return text
     return value
 
@@ -389,16 +391,20 @@ async def list_config_for_admin() -> List[Dict[str, Any]]:
     for key, meta in REGISTRY.items():
         row = db_rows.get(key)
         has_value = bool(row and row.value)
+        env = os.getenv(key)
         if meta["secret"]:
-            display_value = "••••••••" if has_value else ""
+            display_value = "••••••••" if (has_value or env) else ""
         else:
-            display_value = row.value if row else meta["default"]
+            display_value = row.value if has_value else (env if env else meta["default"])
         out.append({
             "key": key,
             "value": display_value,
+            "default": "" if meta["secret"] else meta["default"],
             "is_secret": meta["secret"],
+            "label": meta.get("label", key), "group": meta.get("group", "Product"), "kind": meta.get("kind", "text"),
+            "unit": meta.get("unit"), "min": meta.get("min"), "max": meta.get("max"), "choices": meta.get("choices"),
             "description": meta["description"],
-            "source": "database" if row else ("environment" if os.getenv(key) else "default"),
+            "source": "database" if has_value else ("environment" if env else "default"),
             "applies": APPLIES.get(key, "at once, on every backend"),
             "updated_at": row.updated_at.isoformat() if row and row.updated_at else None,
             "updated_by": row.updated_by if row else None,

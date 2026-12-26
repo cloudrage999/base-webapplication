@@ -29,7 +29,6 @@ npm run dev        # Vite on :5173, proxies /api and /ws to $API_TARGET (default
 
 ```bash
 npm run build      # eslint, TypeScript, Vite, precompression -> dist/
-node scripts/check-terminal.mjs    # the terminal's screen model
 node scripts/contrast.mjs          # colour contrast of every theme
 ```
 

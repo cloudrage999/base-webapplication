@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Developer workstation setup on macOS (Intel or Apple Silicon). Needs Docker Desktop (or OrbStack / Colima) and git.
-# On Apple Silicon Postgres, Redis, nginx, guacd and the monitoring stack run natively (arm64). A native arm64 backend needs its
+# On Apple Silicon Postgres, Redis, nginx and the monitoring stack run natively (arm64). A native arm64 backend needs its
 # Python lock to cover aarch64 first (LOCK_ARCHS below); until then:
 #   export DOCKER_DEFAULT_PLATFORM=linux/amd64     # backend under Rosetta emulation: works, slower to build
 set -Eeuo pipefail

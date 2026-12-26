@@ -4,7 +4,6 @@ Features are self-contained packages, each wired here in one place:
   routers/auth.py, routers/admin.py   sign-in (password, captcha, MFA, remembered devices), users, tab access, System Configuration, Logs
   routers/home.py                     the Home tab summary
   workspace/                          Team Workspace: chat, files and libraries, profiles, storage quotas
-  infra/                              Monitoring > Infrastructure (servers over SSH, processes, services, alerts) and Remote Access
   monitoring_api.py, grafana_access   the Monitoring tab's live snapshot and the Grafana single sign-on
 A feature whose tables cannot be prepared at startup is retried in the background; it never stops the backend.
 """
@@ -114,6 +113,10 @@ if not settings.is_production:
     app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_credentials=False, allow_methods=["*"], allow_headers=["*"])
 
 from edge import ApiEdge  # noqa: E402
+# Tabs an administrator turned off for a person are refused by the server too, not only hidden in the app (tab_access.py).
+# Added before ApiEdge, so it runs inside it: a refused request still gets its correlation id and no-store headers.
+from tab_access import TabGuard  # noqa: E402
+app.add_middleware(TabGuard)
 app.add_middleware(ApiEdge, ip_of=_auth_mod.request_ip)       # no-store headers and the change audit for every /api response
 from slot_failover import SlotFailoverMiddleware  # noqa: E402
 app.add_middleware(SlotFailoverMiddleware)                     # self-heal when a backend slot dies (see slot_failover.py)
@@ -121,14 +124,11 @@ app.add_middleware(SlotFailoverMiddleware)                     # self-heal when 
 # ── routers ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 import grafana_access as _grafana_access  # noqa: E402
 import monitoring_api as _monitoring_api  # noqa: E402
-from infra import api as _infra_api, remote as _remote  # noqa: E402
 from routers import admin as _r_admin, auth as _r_auth, home as _r_home  # noqa: E402
 from workspace import api as _workspace_api, chat as _ws_chat, library as _ws_library, profile as _ws_profile, quota as _ws_quota  # noqa: E402
 
 app.include_router(_monitoring_api.router)      # polled by every open Monitoring tab: matched first
-app.include_router(_remote.ws_router)
-for _router in (_r_auth.router, _r_admin.router, _r_home.router, _grafana_access.router, _infra_api.router, _remote.router,
-                _remote.admin_router, _workspace_api.router, _ws_library.router, _ws_profile.router, _ws_quota.router, _ws_chat.router):
+for _router in (_r_auth.router, _r_admin.router, _r_home.router, _grafana_access.router, _workspace_api.router, _ws_library.router, _ws_profile.router, _ws_quota.router, _ws_chat.router):
     app.include_router(_router)
 
 os.makedirs("static", exist_ok=True)   # a fresh clone has no static folder; tests and local runs must still start
@@ -199,12 +199,6 @@ async def startup():
     globals()["_config_watch_task"] = asyncio.get_running_loop().create_task(app_config_module.watch())
 
     from database import engine as _engine
-    # Infrastructure Center + Remote Access (infra/): tables idempotent; only the Redis lease holder polls servers.
-    from infra import wiring as _infra_wiring
-    if not await _infra_wiring.setup(_engine, audit_log, _auth_mod.ctl):
-        bg.supervised('infra_retry', lambda: _infra_wiring.retry_until_ready(_engine, audit_log, _auth_mod.ctl))
-    bg.supervised('infra_collector', _infra_wiring.collector_loop)
-
     # Team Workspace (workspace/): tables idempotent; a failure only disables the tab.
     from workspace import wiring as _ws_wiring
     await _ws_wiring.setup(engine=_engine, push_local=websocket_manager.send_to_user, redis_fn=lambda: _auth_mod.ctl())
@@ -407,7 +401,7 @@ async def placement_overview(current_user: dict = Depends(require_admin)):
     }
 
 
-# ── the per-user WebSocket: live notices (chat, tab and role changes, admin events, Remote Access session ends) ──────
+# ── the per-user WebSocket: live notices (chat, tab and role changes, admin events) ──────────────────────────────────
 @app.websocket("/ws/{user_id}")
 async def websocket_endpoint(websocket: WebSocket, user_id: int, token: Optional[str] = Query(None), ticket: Optional[str] = Query(None)):
     # Browsers cannot set headers on a WebSocket handshake: a one-time ticket (ws_ticket.py) or, unless WS_REQUIRE_TICKET=1,

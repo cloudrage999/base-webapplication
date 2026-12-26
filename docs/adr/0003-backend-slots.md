@@ -4,7 +4,7 @@ Status: Accepted
 
 ## Context
 
-Python runs one event loop per process. Long-lived connections (WebSockets, terminals, desktops) are held in process memory, so all requests of one user must reach the process that holds them.
+Python runs one event loop per process. Long-lived connections (WebSockets) are held in process memory, so all requests of one user must reach the process that holds them.
 
 ## Decision
 

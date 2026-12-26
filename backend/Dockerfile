@@ -88,7 +88,7 @@ RUN set -e; \
         pip install --no-cache-dir --retries 10 --timeout 60 --only-binary=:all: --require-hashes -r requirements.lock $PIP_EXTRA_ARGS; \
     fi; \
     rm -rf /tmp/wheels; \
-    python -c "import asyncpg, fastapi, uvicorn, redis, sqlalchemy, asyncssh, cryptography, numpy, orjson, httpx, passlib, bcrypt, prometheus_client, yaml, pydantic, pydantic_settings, multipart; print('python deps import OK')"
+    python -c "import asyncpg, fastapi, uvicorn, redis, sqlalchemy, cryptography, numpy, orjson, httpx, passlib, bcrypt, prometheus_client, yaml, pydantic, pydantic_settings, multipart; print('python deps import OK')"
 
 # ── Application code ─────────────────────────────────────────────────────────
 # Flattened into WORKDIR on purpose -- see the note at the top of this file.
@@ -134,8 +134,8 @@ HEALTHCHECK --interval=30s --timeout=10s --start-period=20s --retries=3 \
 
 EXPOSE 8000
 
-# ONE uvicorn worker per container, on purpose: each person's live state (WebSocket, open terminals and remote
-# desktops, in-memory work) lives in this process. Several workers would split one person's connections across
+# ONE uvicorn worker per container, on purpose: each person's live state (WebSocket, in-memory work) lives in this
+# process. Several workers would split one person's connections across
 # processes that cannot see each other. Scale out with more backend containers instead (nginx routes every user to
 # the slot chosen at sign-in; see placement.py and ./manage.sh slots).
 # WebSocket keepalive: 30 s ping, 120 s timeout, so a busy event loop is not mistaken for a dead connection.
