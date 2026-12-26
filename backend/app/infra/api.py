@@ -59,10 +59,11 @@ def err(status: int, code: str, message: str) -> HTTPException:
     return HTTPException(status_code=status, detail=message, headers={"X-Error-Code": code})
 
 
-def audit(user: Dict[str, Any], event: str, detail: str, severity: str = "info") -> None:
+def audit(user: Dict[str, Any], event: str, detail: str, severity: str = "info", **kw) -> None:
+    """Durable audit write in the background (audit_log: database, else the spool). kw: category, target, outcome, session_id."""
     if _audit is not None:
         try:
-            _audit.write_audit_background(user["user_id"], user.get("username"), event, detail[:900], None, severity)
+            _audit.write_audit_background(user["user_id"], user.get("username"), event, detail[:900], None, severity, **kw)
         except Exception:
             pass
 
@@ -654,6 +655,8 @@ async def save_rules(body: List[RuleIn], user=Depends(require_admin)):
 class SettingsIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     allow_terminal: Optional[bool] = None
+    revalidation_grace_s: Optional[int] = Field(default=None, ge=0, le=300)
+    audit_policy: Optional[Literal["strict", "durable", "best_effort"]] = None
     allow_process_control: Optional[bool] = None
     allow_service_control: Optional[bool] = None
     record_sessions: Optional[bool] = None

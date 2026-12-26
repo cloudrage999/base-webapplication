@@ -84,6 +84,7 @@ class TransportError(Exception):
 class Target:
     host: str
     port: int = 22
+    addr: str = ""                     # the address the access check vetted: connected to instead of resolving `host` again
     username: str = ""
     password: str = ""
     private_key: str = ""
@@ -258,7 +259,10 @@ class SshTransport:
 
         kw = self._options(asyncssh, target, attempt)
         try:
-            conn, _ = await asyncio.wait_for(asyncssh.create_connection(_Client, target.host, tunnel=tunnel, **kw),
+            # the vetted address, not the name: a second DNS answer (rebinding) cannot send the connection elsewhere. Through a
+            # jump host the jump host would resolve the name itself, so the address matters there too. The host key is still
+            # checked against the fingerprint pinned for this server, whatever address it is reached on.
+            conn, _ = await asyncio.wait_for(asyncssh.create_connection(_Client, target.addr or target.host, tunnel=tunnel, **kw),
                                              kw["connect_timeout"] + kw["login_timeout"] + 5)
         except Exception as e:
             if seen.get("fp") and target.host_key and seen["fp"] != target.host_key:

@@ -78,6 +78,11 @@ SCHEMA = [
         created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
         PRIMARY KEY (user_id, server_id))""",
     "CREATE INDEX IF NOT EXISTS infra_grants_server ON infra_grants (server_id)",
+    # what a desktop grant also allows (both off unless an administrator ticks them). Grants that existed before keep the
+    # clipboard they always had; files into a desktop were possible for every desktop grant before, and are not any more.
+    "ALTER TABLE infra_grants ADD COLUMN IF NOT EXISTS desktop_files BOOLEAN NOT NULL DEFAULT FALSE",
+    "ALTER TABLE infra_grants ADD COLUMN IF NOT EXISTS clipboard BOOLEAN NOT NULL DEFAULT TRUE",
+    "ALTER TABLE infra_grants ALTER COLUMN clipboard SET DEFAULT FALSE",
     """CREATE TABLE IF NOT EXISTS infra_user_policy (
         user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
         networks JSONB NOT NULL DEFAULT '[]'::jsonb)""",
@@ -103,6 +108,14 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
     "allow_terminal": False,          # remote sessions: SSH terminal, files (SFTP), Windows / VNC desktops; every session audited
     "allowed_networks": [],           # CIDRs every remote-session target must resolve into (empty = no network limit)
     "record_sessions": False,         # keep a recording of desktop sessions (guacd)
+    # an open session whose access cannot be checked (database, DNS or Redis not answering) is ended after this many
+    # seconds; 0 = at the first failed check. A refusal (grant removed, network no longer allowed) ends it at once anyway.
+    "revalidation_grace_s": 30,
+    # whether a session may open when its opening cannot be recorded:
+    #   strict      only when the event is in the database
+    #   durable     when it is in the database or in the local audit spool (replayed into the database later)
+    #   best_effort always (the event may be lost; counted in the audit health)
+    "audit_policy": "durable",
     "allow_process_control": False,   # send signals to processes
     "allow_service_control": False,   # start / stop / restart services
     "history_hours": 24,

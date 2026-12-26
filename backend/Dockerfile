@@ -126,7 +126,7 @@ COPY frontend-src/dist/ ./static/
 COPY backend/scripts/ /opt/scripts/
 
 RUN groupadd -r -g 10002 appuser && useradd -r -u 10002 -g appuser appuser
-RUN chown -R appuser:appuser /app /opt/scripts
+RUN mkdir -p /audit-spool && chown -R appuser:appuser /app /opt/scripts /audit-spool
 USER appuser
 
 HEALTHCHECK --interval=30s --timeout=10s --start-period=20s --retries=3 \

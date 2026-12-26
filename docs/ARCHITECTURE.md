@@ -40,7 +40,7 @@ Each backend container is a *slot*. Long-lived connections (WebSockets, terminal
 ### Request path
 
 1. nginx terminates TLS, applies the method allow-list, body limit and rate limit, and proxies to the slot.
-2. `ApiEdge` (`backend/app/edge.py`) adds `Cache-Control: no-store` and records every change request (POST, PUT, PATCH, DELETE) as an `api_change` audit event unless the endpoint wrote its own.
+2. `ApiEdge` (`backend/app/edge.py`) gives the request a correlation id (`X-Request-ID`), adds `Cache-Control: no-store` and records every change request (POST, PUT, PATCH, DELETE) as an `api_change` audit event unless the endpoint wrote its own. Audit events are written durably (`audit_log.py`: database, else the spool) and hash-chained.
 3. The route dependency (`auth.get_current_user`, `deps.require_admin`) checks the bearer token in redis-ctl, the IP binding and the MFA enrolment rule. Admin routes are refused server-side; the UI only hides them.
 4. The handler validates the body with pydantic and talks to PostgreSQL with bound parameters.
 
@@ -63,7 +63,7 @@ Each backend container is a *slot*. Long-lived connections (WebSockets, terminal
 | `mfa.py`, `qr.py`, `captcha_image.py`, `remember_device.py`, `common_passwords.py`, `security_utils.py` | the building blocks behind sign-in |
 | `routers/admin.py` | user administration, tab access, MFA policy and reset, placement |
 | `tab_access.py` | which main tabs a person is offered (visibility only, not a permission) |
-| `audit_log.py`, `admin_events.py`, `edge.py` | audit events, admin notifications, change-request recording |
+| `audit_log.py`, `admin_events.py`, `edge.py`, `request_context.py` | durable, hash-chained audit events with correlation ids, admin notifications, change-request recording |
 | `placement.py`, `slot_failover.py` | slot choice and failover |
 | `ws_manager.py`, `ws_ticket.py` | WebSocket connections and tickets |
 | `monitoring_api.py`, `ops_metrics.py`, `grafana_access.py` | Monitoring tab data, Prometheus metrics, Grafana sign-in for admins |
@@ -116,4 +116,4 @@ Architecture decisions are recorded in [adr/](adr/).
 - Users are not moved between slots after sign-in (except on slot failure).
 - No single sign-on (OIDC, SAML) or LDAP; no WebAuthn keys. Local accounts with TOTP only.
 - Roles are `user` and `admin`, plus the per-group roles of the Team Workspace and per-server Remote Access grants. There is no general permission matrix.
-- The audit log is ordinary PostgreSQL data and is not tamper-evident.
+- The audit log is tamper-evident (hash chain), not tamper-proof: someone with database write access can rebuild the chain.

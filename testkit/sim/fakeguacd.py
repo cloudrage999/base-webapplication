@@ -114,7 +114,8 @@ async def handle(r, w):
             buf += d.decode("utf-8", "replace")
 
     sel = await read_ins()
-    ARGS = ["hostname", "port", "username", "password", "width", "height", "security", "recording-path", "recording-name", "create-recording-path"]
+    ARGS = ["hostname", "port", "username", "password", "width", "height", "security", "recording-path", "recording-name", "create-recording-path",
+            "enable-drive", "drive-path", "disable-copy", "disable-paste", "disable-download", "enable-printing"]
     w.write(enc("args", "VERSION_1_5_0", *ARGS))
     await w.drain()
     width, height, connect = 1024, 640, None
@@ -160,7 +161,7 @@ async def handle(r, w):
                 if ks in (0xffe3, 0xffe4):
                     ctrl = down
                 elif down:
-                    if ctrl and ks in (ord("c"), ord("C")):
+                    if ctrl and ks in (ord("c"), ord("C")) and vals.get("disable-copy") != "true":
                         text = "\n".join(desk.text)
                         w.write(enc("clipboard", 9, "text/plain") + enc("blob", 9, base64.b64encode(text.encode()).decode()) + enc("end", 9))
                     elif ks == 0xff0d:
@@ -175,8 +176,12 @@ async def handle(r, w):
                     desk.start = not desk.start; redraw = True
             elif op == "size" and len(ins) >= 3:
                 desk.w, desk.h = max(320, int(ins[1])), max(240, int(ins[2])); redraw = True
+            elif op == "clipboard" and vals.get("disable-paste") == "true":
+                pass                                                   # like guacd with disable-paste: the paste is ignored
             elif op == "clipboard":
                 uploads[ins[1]] = {"clip": True, "data": b""}
+            elif op == "file" and len(ins) >= 4 and vals.get("enable-drive") != "true":
+                w.write(enc("ack", ins[1], "File transfer is disabled", 0x0100))   # like guacd without a session drive
             elif op == "file" and len(ins) >= 4:
                 d = os.path.join(DRIVE, os.path.basename(user.replace("\\", "/")) or "user")
                 os.makedirs(d, exist_ok=True)

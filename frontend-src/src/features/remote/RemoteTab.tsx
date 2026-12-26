@@ -12,7 +12,7 @@ import { TerminalView } from '@/features/infra/Terminal'
 import { Desktop } from './Desktop'
 import { Files } from './Files'
 
-interface RServer { id: number; name: string; host: string; os_family: 'linux' | 'windows' | 'other'; os?: string; os_version?: string; tags: string[]; protocols: ('ssh' | 'rdp' | 'vnc')[]; files: boolean; expires_at: number | null; state?: string; summary: { cpu?: number | null; mem?: number | null }; needs_host_key: boolean }
+interface RServer { id: number; name: string; host: string; os_family: 'linux' | 'windows' | 'other'; os?: string; os_version?: string; tags: string[]; protocols: ('ssh' | 'rdp' | 'vnc')[]; files: boolean; desktop_files?: boolean; clipboard?: boolean; expires_at: number | null; state?: string; summary: { cpu?: number | null; mem?: number | null }; needs_host_key: boolean }
 interface Mine { servers: RServer[]; enabled: boolean; is_admin: boolean; gateway: boolean | null; max_upload_mb: number }
 type Kind = 'ssh' | 'rdp' | 'vnc' | 'files'
 interface Session { key: string; server: RServer | null; kind: Kind | 'transfer' }
@@ -142,7 +142,7 @@ export function RemoteTab({ embedded = false }: { embedded?: boolean } = {}) {
           {s.kind === 'transfer' || !s.server ? <TransferView servers={d?.servers ?? []} maxMb={d?.max_upload_mb ?? 2048} />
             : s.kind === 'ssh' ? <SshSession server={s.server} maxMb={d?.max_upload_mb ?? 2048} />
             : s.kind === 'files' ? <Files serverId={s.server.id} serverName={s.server.name} maxMb={d?.max_upload_mb ?? 2048} />
-            : <Desktop serverId={s.server.id} serverName={s.server.name} protocol={s.kind} />}
+            : <Desktop serverId={s.server.id} serverName={s.server.name} protocol={s.kind} canFiles={!!s.server.desktop_files} canClip={!!s.server.clipboard} />}
         </div>
       ))}
     </div>

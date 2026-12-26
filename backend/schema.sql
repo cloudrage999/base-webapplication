@@ -38,9 +38,18 @@ CREATE TABLE IF NOT EXISTS audit_log (
     severity VARCHAR(20) DEFAULT 'info',
     detail TEXT,
     ip_address VARCHAR(45),
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    correlation_id VARCHAR(64),
+    category VARCHAR(30),
+    target VARCHAR(200),
+    outcome VARCHAR(20),
+    session_id VARCHAR(64),
+    prev_hash VARCHAR(64),
+    row_hash VARCHAR(64)
 );
 CREATE INDEX IF NOT EXISTS idx_audit_log_user_id ON audit_log(user_id);
+CREATE INDEX IF NOT EXISTS idx_audit_log_correlation ON audit_log(correlation_id) WHERE correlation_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_audit_log_session ON audit_log(session_id) WHERE session_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_audit_log_event_type ON audit_log(event_type);
 CREATE INDEX IF NOT EXISTS idx_audit_log_created_at ON audit_log(created_at);
 

@@ -59,7 +59,8 @@ def k_watch(sid): return f"infra:watch:{sid}"        # noqa: E704
 def target_of(server: Dict[str, Any], jump: Optional[Dict[str, Any]] = None) -> Target:
     from config import settings
     dec = lambda v: settings.decrypt_password(v) if v else ""  # noqa: E731
-    return Target(host=server["host"], port=int(server["port"] or 22), username=server["username"], password=dec(server.get("secret")),
+    return Target(host=server["host"], port=int(server["port"] or 22), addr=server.get("_addr") or "",
+                  username=server["username"], password=dec(server.get("secret")),
                   private_key=dec(server.get("key_secret")), passphrase=dec(server.get("passphrase_secret")), profile=server.get("profile") or "modern",
                   host_key=server.get("host_key") or "", jump=target_of(jump) if jump else None)
 

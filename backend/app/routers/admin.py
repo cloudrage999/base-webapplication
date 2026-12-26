@@ -368,6 +368,28 @@ async def verify_system_config(current_user: dict = Depends(require_admin)):
     return await app_config_module.seen_report()
 
 
+@router.get("/api/admin/audit/health")
+async def audit_health(current_user: dict = Depends(require_admin)):
+    """Is the audit trail being written? Counts of this backend since it started, the spool (events waiting because
+    PostgreSQL did not answer) shared by all backends, and the last error."""
+    pending = audit_log.spool_pending()
+    h = dict(audit_log.health)
+    state = "ok" if not h["lost"] and pending == 0 else ("degraded" if not h["lost"] and pending > 0 else "failing")
+    return {"state": state, "spool_pending": pending, "spool_dir": audit_log.SPOOL_DIR, **h}
+
+
+@router.get("/api/admin/audit/verify")
+async def audit_verify(limit: int = Query(200_000, ge=1, le=1_000_000), current_user: dict = Depends(require_admin)):
+    """Recomputes the hash chain of the newest `limit` audit events. `head` is the hash of the newest event: write it down
+    somewhere outside this server to be able to prove later that the history up to it was not changed."""
+    res = await audit_log.verify_chain(limit)
+    await audit_log.write_audit(current_user["user_id"], current_user.get("username"), "audit_verified",
+                                f"checked {res['checked']} events: {'ok' if res['ok'] else 'BROKEN at id ' + str(res['first_bad_id'])}",
+                                severity="info" if res["ok"] else "critical", category="admin",
+                                outcome="success" if res["ok"] else "failed")
+    return res
+
+
 _INFRA_SECRETS = [
     # env name, used by, how to change it
     ("POSTGRES_PASSWORD", "postgres, backends, backup", "./rotate-db-password.sh (changes the role and the secret together)"),

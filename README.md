@@ -15,8 +15,8 @@ Built with FastAPI, React and TypeScript, PostgreSQL, Redis and nginx, and deplo
 | Team Workspace | groups, chat, a shared library with quotas, discussions, notifications |
 | Monitoring | the backend's own health checks; Prometheus, Alertmanager and Grafana as an optional profile |
 | Infrastructure Center | Linux servers watched over SSH with nothing installed on them: CPU, memory, disk, processes, services, logs, alerts |
-| Remote Access | terminals and files (SSH/SFTP) and Windows or VNC desktops in the browser, per-person and per-server grants, network allow-lists, live session control |
-| Audit | every change request and every security event recorded with user, IP and time; visible per user and to administrators |
+| Remote Access | terminals and files (SSH/SFTP) and Windows or VNC desktops in the browser; per-person, per-server grants with separate rights for files, files into a desktop and the clipboard; network allow-lists enforced on the address actually connected to; sessions closed when access is removed or can no longer be checked |
+| Audit | every change request and every security event recorded with user, IP, time and correlation id; kept on disk when the database does not answer and moved in later; hash-chained so changes are evident; visible per user and to administrators |
 | Operations | offline install and update from one package, rollback, encrypted and verified backups, point-in-time recovery, hot standby, secrets and resource sizing |
 
 <table>
@@ -38,7 +38,7 @@ Built with FastAPI, React and TypeScript, PostgreSQL, Redis and nginx, and deplo
 
 - Single sign-on (OIDC, SAML) or LDAP. Accounts are local; two-step sign-in is TOTP only.
 - A general permission matrix beyond the roles, group roles and Remote Access grants above.
-- A tamper-evident audit log. Entries are ordinary database rows; forward them to a separate log system if you need evidence.
+- A tamper-proof audit log. The hash chain shows that a row was changed, inserted or deleted, but someone with write access to the database could rebuild the chain; keep its head hash elsewhere or forward events to a separate log system.
 - Multi-host clustering. One host runs the stack; the optional hot standby runs on the same host.
 
 ## Quick start (development)

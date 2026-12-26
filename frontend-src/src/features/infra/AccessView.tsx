@@ -14,10 +14,10 @@ import { infra } from './api'
 
 interface AUser { id: number; username: string; role: string }
 interface AServer { id: number; name: string; host: string; protocols: string[]; os_family: string; transport: string }
-interface AGrant { user_id: number; server_id: number; protocols: string[]; files: boolean; expires_at: number | null }
+interface AGrant { user_id: number; server_id: number; protocols: string[]; files: boolean; desktop_files?: boolean; clipboard?: boolean; expires_at: number | null }
 interface Access { users: AUser[]; servers: AServer[]; grants: AGrant[]; policies: Record<string, string[]>; allowed_networks: string[]; enabled: boolean; record_sessions: boolean }
-const LBL: Record<string, string> = { ssh: 'Terminal', rdp: 'Desktop', vnc: 'VNC', files: 'Files' }
-const TONE: Record<string, string> = { ssh: 'bg-slate-700 text-white', rdp: 'bg-sky-600 text-white', vnc: 'bg-violet-600 text-white', files: 'bg-amber-500 text-white' }
+const LBL: Record<string, string> = { ssh: 'Terminal', rdp: 'Desktop', vnc: 'VNC', files: 'Files', desktop_files: 'Drop files', clipboard: 'Clipboard' }
+const TONE: Record<string, string> = { ssh: 'bg-slate-700 text-white', rdp: 'bg-sky-600 text-white', vnc: 'bg-violet-600 text-white', files: 'bg-amber-500 text-white', desktop_files: 'bg-amber-600 text-white', clipboard: 'bg-teal-600 text-white' }
 
 export function AccessView() {
   const qc = useQueryClient()
@@ -71,10 +71,10 @@ export function AccessView() {
                       <div className="font-semibold text-gray-900">{u.username}</div>
                       <button type="button" className="text-[11px] text-primary hover:underline" onClick={() => setNets({ u, text: (d.policies[u.id] ?? []).join('\n') })}>{(d.policies[u.id] ?? []).length ? `networks: ${(d.policies[u.id] ?? []).join(', ')}` : 'any network'}</button>
                     </td>
-                    {d.servers.map((s) => { const g = grants.get(`${u.id}:${s.id}`); const items = [...(g?.protocols ?? []), ...(g?.files ? ['files'] : [])]; return (
+                    {d.servers.map((s) => { const g = grants.get(`${u.id}:${s.id}`); const items = [...(g?.protocols ?? []), ...(g?.files ? ['files'] : []), ...(g?.desktop_files ? ['desktop_files'] : []), ...(g?.clipboard ? ['clipboard'] : [])]; return (
                       <td key={s.id} className="px-2 py-1.5">
                         <button type="button" onClick={() => setCell({ u, s, g })} className={cn('flex min-h-[2rem] w-full flex-wrap items-center justify-center gap-1 rounded-lg border border-dashed px-1 py-1 transition-colors hover:border-primary hover:bg-primary/5', items.length ? 'border-transparent' : 'border-border')}>
-                          {items.length ? items.map((p) => <span key={p} className={cn('rounded-md px-1.5 py-0.5 text-[10px] font-bold', TONE[p])}>{LBL[p]}</span>) : <span className="text-[11px] text-gray-300">none</span>}
+                          {items.length ? items.map((p) => <span key={p} className={cn('shrink-0 whitespace-nowrap rounded-md px-1.5 py-0.5 text-[10px] font-bold', TONE[p])}>{LBL[p]}</span>) : <span className="text-[11px] text-gray-300">none</span>}
                           {g?.expires_at && <span className="w-full text-[9px] text-amber-700">until {new Date(g.expires_at * 1000).toLocaleDateString()}</span>}
                         </button>
                       </td>) })}
@@ -105,10 +105,13 @@ function GrantDialog({ cell, onClose, onSaved }: { cell: { u: AUser; s: AServer;
   const offered = cell.s.protocols.filter((p) => p !== 'ssh' || cell.s.transport === 'ssh')
   const [protos, setProtos] = useState<string[]>(cell.g?.protocols ?? [])
   const [files, setFiles] = useState(!!cell.g?.files)
+  const [deskFiles, setDeskFiles] = useState(!!cell.g?.desktop_files)
+  const [clip, setClip] = useState(cell.g ? !!cell.g.clipboard : true)
+  const desk = protos.some((p) => p === 'rdp' || p === 'vnc')
   const [until, setUntil] = useState(cell.g?.expires_at ? new Date(cell.g.expires_at * 1000 - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16) : '')
   const save = async (none = false) => {
     try {
-      await infra.put('/api/infra/access/grant', { user_id: cell.u.id, server_id: cell.s.id, protocols: none ? [] : protos, files: none ? false : files, expires_at: !none && until ? Math.floor(new Date(until).getTime() / 1000) : null })
+      await infra.put('/api/infra/access/grant', { user_id: cell.u.id, server_id: cell.s.id, protocols: none ? [] : protos, files: none ? false : files, desktop_files: !none && deskFiles && protos.includes('rdp'), clipboard: !none && clip && desk, expires_at: !none && until ? Math.floor(new Date(until).getTime() / 1000) : null })
       toast.success(none ? 'Access removed' : 'Access saved'); onSaved()
     } catch (e) { toast.error((e as Error).message) }
   }
@@ -123,17 +126,32 @@ function GrantDialog({ cell, onClose, onSaved }: { cell: { u: AUser; s: AServer;
           {offered.map((p) => (
             <label key={p} className="flex cursor-pointer items-center gap-3 rounded-xl border border-border p-2.5 hover:bg-muted/40">
               <input type="checkbox" className="h-4 w-4 accent-primary" checked={protos.includes(p)} onChange={(e) => setProtos((x) => (e.target.checked ? [...x, p] : x.filter((y) => y !== p)))} />
-              <span className={cn('rounded-md px-1.5 py-0.5 text-[10px] font-bold', TONE[p])}>{LBL[p]}</span>
-              <span className="text-xs text-gray-600">{p === 'ssh' ? 'interactive shell' : p === 'rdp' ? 'Windows desktop (keyboard, mouse, clipboard, file drop)' : 'graphical desktop'}</span>
+              <span className={cn('shrink-0 whitespace-nowrap rounded-md px-1.5 py-0.5 text-[10px] font-bold', TONE[p])}>{LBL[p]}</span>
+              <span className="text-xs text-gray-600">{p === 'ssh' ? 'interactive shell' : p === 'rdp' ? 'Windows desktop (screen, keyboard, mouse)' : 'graphical desktop (screen, keyboard, mouse)'}</span>
             </label>
           ))}
           {offered.includes('ssh') && (
             <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-border p-2.5 hover:bg-muted/40">
               <input type="checkbox" className="h-4 w-4 accent-primary" checked={files} onChange={(e) => setFiles(e.target.checked)} />
-              <span className={cn('rounded-md px-1.5 py-0.5 text-[10px] font-bold', TONE.files)}>Files</span>
+              <span className={cn('shrink-0 whitespace-nowrap rounded-md px-1.5 py-0.5 text-[10px] font-bold', TONE.files)}>Files</span>
               <span className="text-xs text-gray-600">browse, upload, download (SFTP)</span>
             </label>
           )}
+          {desk && (
+            <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-border p-2.5 hover:bg-muted/40">
+              <input type="checkbox" className="h-4 w-4 accent-primary" checked={clip} onChange={(e) => setClip(e.target.checked)} />
+              <span className={cn('shrink-0 whitespace-nowrap rounded-md px-1.5 py-0.5 text-[10px] font-bold', TONE.clipboard)}>Clipboard</span>
+              <span className="text-xs text-gray-600">copy and paste text between this computer and the desktop</span>
+            </label>
+          )}
+          {protos.includes('rdp') && (
+            <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-border p-2.5 hover:bg-muted/40">
+              <input type="checkbox" className="h-4 w-4 accent-primary" checked={deskFiles} onChange={(e) => setDeskFiles(e.target.checked)} />
+              <span className={cn('shrink-0 whitespace-nowrap rounded-md px-1.5 py-0.5 text-[10px] font-bold', TONE.desktop_files)}>Drop files</span>
+              <span className="text-xs text-gray-600">put files into the session drive of the Windows desktop</span>
+            </label>
+          )}
+          {desk && <p className="text-[11px] text-gray-500">Never possible on a desktop: copying files out of it, printing, microphone. SSH port forwarding and tunnels are never offered either.</p>}
           <label className="block text-xs font-bold text-gray-700">Until (optional)
             <Input type="datetime-local" value={until} onChange={(e) => setUntil(e.target.value)} className="mt-1" />
           </label>

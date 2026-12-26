@@ -6,10 +6,13 @@ BaseHTTPMiddleware machinery cost CPU on every request; a load test showed the s
   * Change audit: every POST / PUT / PATCH / DELETE under /api by a signed-in person is written to the audit log as
     `api_change` (who, method, path, result code, duration) unless the endpoint already wrote its own, richer entry
     (audit_log.request_marker) or the route is in SKIP.
+  * Correlation id: every HTTP request and WebSocket connection gets one (request_context); HTTP responses carry it as
+    `X-Request-ID`, and every audit event the request causes records it.
 """
 import time
 
 import audit_log
+import request_context
 
 CHANGE = frozenset((b"POST", b"PUT", b"PATCH", b"DELETE"))
 SKIP = frozenset({
@@ -24,17 +27,33 @@ class ApiEdge:
         self.app, self.ip_of = app, ip_of
 
     async def __call__(self, scope, receive, send):
-        if scope["type"] != "http" or not scope["path"].startswith("/api/"):
+        if scope["type"] not in ("http", "websocket"):
             return await self.app(scope, receive, send)
+        hdr = next((v for k, v in scope.get("headers") or [] if k == b"x-request-id"), b"")
+        cid = request_context.from_header(hdr.decode("latin-1"))
+        tok = request_context.set_current(cid)
+        try:
+            await self._handle(scope, receive, send, cid.encode())
+        finally:
+            request_context.reset(tok)
+
+    async def _handle(self, scope, receive, send, cid: bytes):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        api = scope["path"].startswith("/api/")
         code = [0]
 
         async def send_wrapped(msg):
             if msg["type"] == "http.response.start":
                 code[0] = msg["status"]
-                hs = msg.get("headers") or []
-                if not any(k.lower() == b"cache-control" for k, _ in hs):
-                    msg = {**msg, "headers": list(hs) + _NO_STORE}
+                hs = list(msg.get("headers") or [])
+                if api and not any(k.lower() == b"cache-control" for k, _ in hs):
+                    hs += _NO_STORE
+                msg = {**msg, "headers": hs + [(b"x-request-id", cid)]}
             await send(msg)
+
+        if not api:
+            return await self.app(scope, receive, send_wrapped)
 
         if scope["method"].encode() not in CHANGE:
             return await self.app(scope, receive, send_wrapped)
@@ -56,6 +75,7 @@ class ApiEdge:
                     audit_log.write_audit_background(
                         u.get("user_id"), u.get("username"), "api_change",
                         f"{scope['method']} {scope['path']} -> {code[0]} ({int((time.perf_counter() - t0) * 1000)} ms)"[:900],
-                        ip, "warning" if code[0] >= 400 else "info")
+                        ip, "warning" if code[0] >= 400 else "info", category="api",
+                        outcome="success" if code[0] < 400 else ("denied" if code[0] in (401, 403) else "failed"))
             except Exception:
                 pass
