@@ -2,6 +2,11 @@
 
 All notable changes to App Base. Dates are release dates on `develop`. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## Unreleased (2027-01-01)
+
+### Fixed
+- **"Failed to fetch dynamically imported module" after an update**: a page opened before the server was updated asked for code files that no longer exist. Every part loaded on first use now goes through `lib/lazyLoad.ts`, which reloads the page once when that happens (never in a loop) and otherwise shows a "needs a page reload" box. The page is sent with `Cache-Control: no-cache` (backend and nginx, also as `/static/index.html`), the content-hashed code files as immutable. From Market Simulator.
+
 ## Unreleased
 
 ### Added

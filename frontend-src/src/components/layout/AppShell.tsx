@@ -1,3 +1,4 @@
+import { lazyLoad } from '@/lib/lazyLoad'
 import { BrandName } from '@/components/BrandName'
 import { useQuery } from '@tanstack/react-query'
 import { UserAvatar } from '@/components/team/UserAvatar'
@@ -41,7 +42,7 @@ import { initSvgStepping, syncAllPanelAnimations } from '@/lib/svgPause'
 // Every other tab is a separate chunk loaded on first visit (and prefetched
 // when the browser is idle), instead of one 845 KB bundle parsed up front.
 const lazyTab = <T extends Record<string, React.ComponentType<any>>>(load: () => Promise<T>, name: keyof T) =>
-  lazy(() => load().then((m) => ({ default: m[name] as React.ComponentType<any> })))
+  lazyLoad(() => load().then((m) => ({ default: m[name] as React.ComponentType<any> })))
 const loaders: Record<string, () => Promise<Record<string, React.ComponentType<any>>>> = {
   home: () => import('@/features/home/HomeTab'),
   logs: () => import('@/features/logs/LogsTab'),
@@ -66,9 +67,9 @@ const idle = (fn: () => void) => {
  *  (before, every mounted tab - Logs, Admin... - re-rendered on every sidebar click, which is what made it feel slow). */
 // Loaded on first use, not at start-up (they are not needed for the first screen): the Personalise panel, the guided tour
 // and the pointer trail (off by default). Each stays mounted after its first opening.
-const PersonalizePanel = lazy(() => import('@/components/personalize/PersonalizePanel').then((m) => ({ default: m.PersonalizePanel })))
-const Tour = lazy(() => import('./Tour').then((m) => ({ default: m.Tour })))
-const TrailLayer = lazy(() => import('@/components/personalize/TrailLayer').then((m) => ({ default: m.TrailLayer })))
+const PersonalizePanel = lazyLoad(() => import('@/components/personalize/PersonalizePanel').then((m) => ({ default: m.PersonalizePanel })))
+const Tour = lazyLoad(() => import('./Tour').then((m) => ({ default: m.Tour })))
+const TrailLayer = lazyLoad(() => import('@/components/personalize/TrailLayer').then((m) => ({ default: m.TrailLayer })))
 
 const Pane = memo(function Pane({ C, active }: { C: React.ComponentType<any>; active?: boolean }) {
   return active === undefined ? <C /> : <C active={active} />

@@ -1,7 +1,8 @@
 // Home: the first screen after sign-in. A greeting, the product's own "start here" block (app/product.tsx), shortcuts to
 // every section this person can open, and their recent account activity. Administrators also see the system at a glance:
 // people, sign-ins, health, the newest backup and the latest problems from the audit log.
-import { lazy, Suspense, useMemo } from 'react'
+import { Suspense, useMemo } from 'react'
+import { lazyLoad } from '@/lib/lazyLoad'
 import { useQuery } from '@tanstack/react-query'
 import {
   Activity, AlertTriangle, ArrowRight, CheckCircle2, Clock, DatabaseBackup, KeyRound, LogIn, LogOut, Palette, ShieldCheck,
@@ -29,7 +30,7 @@ type Summary = {
   }
 }
 
-const ProductHome = PRODUCT_HOME ? lazy(PRODUCT_HOME) : null
+const ProductHome = PRODUCT_HOME ? lazyLoad(PRODUCT_HOME) : null
 const go = (tab: string) => window.dispatchEvent(new CustomEvent('app:navigate', { detail: tab }))
 
 const EVENT: Record<string, { label: string; icon: LucideIcon; tone: string }> = {
