@@ -29,7 +29,7 @@ jobs:
         options: >-
           --health-cmd "redis-cli ping" --health-interval 3s --health-timeout 3s --health-retries 20
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with:
           python-version: "3.11"
@@ -53,7 +53,7 @@ jobs:
       run:
         working-directory: frontend-src
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v5
         with:
           node-version: 22
@@ -76,7 +76,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: bash -n on every shell script
         run: git ls-files '*.sh' | xargs -r -n1 bash -n
       - name: shellcheck (errors only)
@@ -89,7 +89,7 @@ jobs:
     # a report, not a gate: a new advisory against a pinned dependency must not block unrelated work; read the job's log
     continue-on-error: true
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11" }
       - uses: actions/setup-node@v5
