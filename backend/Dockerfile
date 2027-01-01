@@ -27,7 +27,7 @@
 # HARDENING (2026-10): slim base instead of the full bookworm image (~800 MB smaller, far fewer
 # OS packages to patch). Every pinned wheel in requirements.txt ships a manylinux cp311 build, so
 # no compiler is needed in the image (gcc/g++/libpq-dev removed; asyncpg does not use libpq).
-FROM python:3.11-slim-bookworm
+FROM python:3.15-slim-bookworm
 
 ENV PYTHONDONTWRITEBYTECODE=1
 ENV PYTHONUNBUFFERED=1
