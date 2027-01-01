@@ -10,28 +10,28 @@
 # bcrypt stays on 4.0.1 on purpose: passlib 1.7.4 is not compatible with bcrypt >= 4.1/5.
 
 # --- web ---
-fastapi==0.142.4
-uvicorn[standard]==0.54.0
-python-multipart==0.0.32
-httpx==0.28.1
+fastapi==0.170.3
+uvicorn[standard]==0.58.0
+python-multipart==0.0.37
+httpx==0.29.0
 orjson==3.13.0
 
 # --- data ---
-sqlalchemy==2.1.4
+sqlalchemy==2.1.10
 greenlet==3.5.6          # required by SQLAlchemy asyncio since 2.1 (not installed implicitly any more)
 asyncpg==0.32.0
-redis==8.1.0
+redis==8.2.1
 hiredis==3.5.0   # redis 8.x uses hiredis (C reply parser) only from 3.2; 3.0.0 was silently ignored
-numpy==1.26.4            # the image captcha (captcha_image.py)
+numpy==2.6.0            # the image captcha (captcha_image.py)
 
 # --- security ---
-bcrypt==4.0.1
-passlib==1.7.4
-cryptography==50.0.2
-python-dotenv==1.2.4
-pydantic==2.13.5
-pydantic-settings==2.15.0
+bcrypt==5.1.0
+passlib==1.9.6
+cryptography==51.0.1
+python-dotenv==1.2.5
+pydantic==2.14.4
+pydantic-settings==2.16.4
 
 
 # --- observability ---
-prometheus-client==0.21.1
+prometheus-client==0.27.0
