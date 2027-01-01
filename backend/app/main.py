@@ -132,7 +132,19 @@ for _router in (_r_auth.router, _r_admin.router, _r_home.router, _grafana_access
     app.include_router(_router)
 
 os.makedirs("static", exist_ok=True)   # a fresh clone has no static folder; tests and local runs must still start
-app.mount("/static", StaticFiles(directory="static"), name="static")
+class _AppStatic(StaticFiles):
+    """The built front end. The page (index.html) is revalidated on every load, and the content-hashed code files are kept for a
+    year: a page kept from before an update would ask for code files that no longer exist. nginx sets the same headers."""
+    async def get_response(self, path, scope):
+        resp = await super().get_response(path, scope)
+        if path == "index.html":
+            resp.headers["Cache-Control"] = "no-cache"
+        elif path.startswith("assets/") and resp.status_code == 200:
+            resp.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        return resp
+
+
+app.mount("/static", _AppStatic(directory="static", html=False), name="static")
 
 # ── event-loop lag (Monitoring, health) ─────────────────────────────────────────────────────────────────────────────
 _LOOP_LAG = {"samples": collections.deque(maxlen=600)}
@@ -271,7 +283,7 @@ async def shutdown():
 async def read_root():
     for p in (Path(__file__).parent / "static" / "index.html", Path("/app/static/index.html")):
         if p.exists():
-            return HTMLResponse(content=p.read_text(encoding="utf-8"))
+            return HTMLResponse(content=p.read_text(encoding="utf-8"), headers={"Cache-Control": "no-cache"})   # see _AppStatic
     return HTMLResponse(content="<h1>Backend Running</h1>")
 
 

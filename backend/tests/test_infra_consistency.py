@@ -99,7 +99,9 @@ def test_csp_allows_the_inline_theme_script_by_hash():
     inline = re.findall(r"<script>(.*?)</script>", html, re.S)
     assert len(inline) == 1, "expected exactly one inline script"
     digest = "sha256-" + base64.b64encode(hashlib.sha256(inline[0].encode("utf-8")).digest()).decode()
-    assert NGINX.count(f"'{digest}'") == 2, f"nginx CSP (server + location = /) must contain '{digest}'"
+    csp = [c for c in re.findall(r'add_header Content-Security-Policy "([^"]*)"', NGINX) if "'unsafe-inline' 'unsafe-eval'" not in c]   # not AKHQ / Grafana
+    assert len(csp) >= 3, "nginx sends the CSP from the server block, location = / and the page at /static/"
+    assert all(f"'{digest}'" in c for c in csp), f"every nginx CSP must contain '{digest}'"
 
 
 # ---- secrets / resources must stay wired together ----------------------------------------

@@ -18,6 +18,12 @@ import '@fontsource-variable/sora'
 import '@fontsource-variable/jetbrains-mono'
 import './index.css'
 import { installTextFieldBehaviour } from '@/lib/textFields'
+import { reloadForNewVersion } from '@/lib/lazyLoad'
+
+// A code file of an older version could not be preloaded (the server was updated while this page was open): load the new page once.
+window.addEventListener('vite:preloadError', (event) => {
+  if (reloadForNewVersion()) event.preventDefault()
+})
 
 // Port of main.js's global error handler (log-only, same as before).
 window.addEventListener('error', (event) => {
