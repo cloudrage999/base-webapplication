@@ -1,0 +1,66 @@
+name: Release
+
+# A v* tag builds the release: the same checks as CI, then the built front end and the source as one archive with its SHA-256,
+# attached to a GitHub release. The offline server package (make-release.sh: container images, wheels, packages) is built on
+# a build agent with a container engine and network access to the registries, not here.
+#
+# Verify a download:  sha256sum -c SHA256SUMS
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to build without publishing a GitHub release (dry run), e.g. v0.0.0-rc.1"
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  VERSION: ${{ github.event.inputs.version || github.ref_name }}
+  PUBLISH: ${{ github.event_name == 'push' }}
+
+jobs:
+  checks:
+    uses: ./.github/workflows/ci.yml
+
+  package:
+    name: Archive, checksums and the GitHub release
+    needs: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write      # the GitHub release
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend-src/package-lock.json
+      - name: Build the front end
+        working-directory: frontend-src
+        run: npm ci --no-audit --no-fund && npx vite build
+      - name: Archive (source at the tag + the built front end in frontend-src/dist)
+        run: |
+          name="${GITHUB_REPOSITORY#*/}-${VERSION}"
+          mkdir -p dist-release
+          git archive --format=tar --prefix="$name/" HEAD > "dist-release/$name.tar"
+          tar --append -f "dist-release/$name.tar" --transform "s,^,$name/," frontend-src/dist
+          gzip -9 "dist-release/$name.tar"
+          (cd dist-release && sha256sum -- *.tar.gz > SHA256SUMS)
+          cat dist-release/SHA256SUMS
+      - uses: actions/upload-artifact@v5
+        with: { name: release, path: dist-release/ }
+      - name: Publish the GitHub release
+        if: env.PUBLISH == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          notes="See CHANGELOG.md for what changed in ${VERSION}."
+          gh release create "$VERSION" dist-release/* --title "$VERSION" --notes "$notes" --verify-tag

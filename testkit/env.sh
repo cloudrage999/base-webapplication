@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # Environment of the local test stack (sourced by stack.sh). Everything is local; nothing here is for production.
 # Several products can run side by side: give each its own ports, database and Redis numbers, e.g.
 #   API_PORT=8100 UI_PORT=5180 KIT_DB=remotegate_db REDIS_DB=4 bash testkit/stack.sh up
