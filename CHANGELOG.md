@@ -9,7 +9,7 @@ All notable changes to App Base. Dates are release dates on `develop`. The forma
 
 ### Fixed
 - `ci/test-frontend.sh` typechecked nothing: `tsc --noEmit` on the root `tsconfig.json`, which only holds project references. It now checks `tsconfig.app.json`.
-- `testkit/env.sh` (and `testkit/e2e/product_suites.sh`) declare their shell, so shellcheck reads them.
+- `testkit/env.sh` declares its shell, so shellcheck reads it.
 
 ### Removed
 - Monitoring › Infrastructure (watching servers over SSH) and Remote Access (terminals, files and desktops of other machines), with the desktop gateway container (guacd), its nginx routes, sizing and install steps, the SSH library, the Grafana dashboard and their tests. Reaching and watching other servers is what Remote Gate, built on this platform, is for; the base keeps only what every web application needs.
