@@ -55,7 +55,7 @@ jobs:
           gzip -9 "dist-release/$name.tar"
           (cd dist-release && sha256sum -- *.tar.gz > SHA256SUMS)
           cat dist-release/SHA256SUMS
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v7
         with: { name: release, path: dist-release/ }
       - name: Publish the GitHub release
         if: env.PUBLISH == 'true'
