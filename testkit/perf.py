@@ -1,6 +1,6 @@
 """Performance baseline: tab switch times (first and second visit) and main-thread long tasks (> 50 ms) while idle on Home.
 The tabs are read from the page, so a product's own tabs are measured too."""
-from ui import *
+from ui import Session
 import json
 with Session() as s:
     pg = s.login()
